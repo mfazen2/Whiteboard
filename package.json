@@ -1,0 +1,33 @@
+{
+  "name": "whiteboard",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@9.15.4",
+  "engines": {
+    "node": ">=26"
+  },
+  "scripts": {
+    "dev": "pnpm --parallel --filter @whiteboard/studio --filter @whiteboard/sandbox dev",
+    "dev:studio": "pnpm --filter @whiteboard/studio dev",
+    "dev:sandbox": "pnpm --filter @whiteboard/sandbox dev",
+    "build": "pnpm -r --if-present build",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:e2e": "playwright test",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "export:demo": "tsx scripts/export-demo.tsx"
+  },
+  "devDependencies": {
+    "@whiteboard/compiler": "workspace:*",
+    "@whiteboard/document": "workspace:*",
+    "@whiteboard/renderer": "workspace:*",
+    "@playwright/test": "1.66.1",
+    "@types/node": "^24.10.0",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "tsx": "^4.23.16",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
+  }
+}

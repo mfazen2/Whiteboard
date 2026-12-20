@@ -1,0 +1,203 @@
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background: #ffffff;
+}
+
+body {
+  overflow-x: hidden;
+}
+
+.sandbox-frame {
+  position: relative;
+  min-height: 100vh;
+}
+
+/* Editing gestures own text selection; Preview mode keeps normal content selection. */
+.sandbox-frame.is-editing {
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.sandbox-boot {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 100vh;
+  color: #6b6a66;
+  font: 500 13px/1.4 ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+
+.ov-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 2147483000;
+  pointer-events: none;
+  overflow: hidden;
+  font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+}
+
+.ov-hover {
+  position: absolute;
+  box-sizing: border-box;
+  border: 1px solid rgba(37, 99, 235, 0.55);
+  background: rgba(37, 99, 235, 0.035);
+  border-radius: 2px;
+  pointer-events: none;
+}
+
+.ov-selection {
+  position: absolute;
+  box-sizing: border-box;
+  outline: 1.5px solid #2563eb;
+  outline-offset: 0;
+  pointer-events: none;
+  border-radius: 1px;
+}
+
+.ov-label {
+  position: absolute;
+  left: 0;
+  top: -25px;
+  display: inline-flex;
+  align-items: center;
+  max-width: 240px;
+  height: 21px;
+  padding: 0 7px;
+  overflow: hidden;
+  border-radius: 5px;
+  background: #2563eb;
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: 0.005em;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.18);
+  pointer-events: none;
+}
+
+.ov-label.is-inside {
+  top: 5px;
+  left: 5px;
+}
+
+.ov-label.is-right {
+  left: auto;
+  right: 0;
+}
+
+.ov-label.is-inside.is-right {
+  left: auto;
+  right: 5px;
+}
+
+.ov-handle {
+  position: absolute;
+  box-sizing: border-box;
+  width: 10px;
+  height: 10px;
+  border: 1.5px solid #2563eb;
+  border-radius: 3px;
+  background: #ffffff;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.22);
+  pointer-events: auto;
+  touch-action: none;
+  user-select: none;
+}
+
+.ov-handle-nw {
+  left: -5px;
+  top: -5px;
+  cursor: nwse-resize;
+}
+
+.ov-handle-n {
+  left: calc(50% - 5px);
+  top: -5px;
+  cursor: ns-resize;
+}
+
+.ov-handle-ne {
+  right: -5px;
+  top: -5px;
+  cursor: nesw-resize;
+}
+
+.ov-handle-e {
+  right: -5px;
+  top: calc(50% - 5px);
+  cursor: ew-resize;
+}
+
+.ov-handle-se {
+  right: -5px;
+  bottom: -5px;
+  cursor: nwse-resize;
+}
+
+.ov-handle-s {
+  left: calc(50% - 5px);
+  bottom: -5px;
+  cursor: ns-resize;
+}
+
+.ov-handle-sw {
+  left: -5px;
+  bottom: -5px;
+  cursor: nesw-resize;
+}
+
+.ov-handle-w {
+  left: -5px;
+  top: calc(50% - 5px);
+  cursor: ew-resize;
+}
+
+.ov-drop-line {
+  position: absolute;
+  border-radius: 999px;
+  background: #2563eb;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.7);
+  pointer-events: none;
+}
+
+.ov-ghost {
+  position: absolute;
+  box-sizing: border-box;
+  border: 1.5px dashed #2563eb;
+  border-radius: 4px;
+  background: rgba(37, 99, 235, 0.09);
+  pointer-events: none;
+}
+
+.ov-drop-box {
+  position: absolute;
+  box-sizing: border-box;
+  border: 1.5px dashed #2563eb;
+  border-radius: 8px;
+  background: rgba(37, 99, 235, 0.06);
+  pointer-events: none;
+}
+
+.ov-chip {
+  position: absolute;
+  display: inline-flex;
+  align-items: center;
+  height: 21px;
+  max-width: calc(100vw - 16px);
+  padding: 0 7px;
+  overflow: hidden;
+  border-radius: 5px;
+  background: #1d4ed8;
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  box-shadow: 0 3px 8px rgba(15, 23, 42, 0.2);
+  pointer-events: none;
+}
