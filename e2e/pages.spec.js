@@ -296,7 +296,17 @@ test('template gallery applies the blog, e-commerce, and art portfolio templates
   expect(canvasNode?.children.every((node) => Boolean(node.placement))).toBe(true);
   await expect(frame.locator('[data-node-id="art_home_canvas"]')).toBeVisible();
 
+  // Art portfolio artwork elements use square corners (no border radius).
+  const heroRadius = await frame
+    .locator('[data-node-id="art_home_canvas_image_1"]')
+    .evaluate((el) => getComputedStyle(el).borderRadius);
+  expect(heroRadius).toBe('0px');
+
   await switcher.selectOption({ label: 'Works' });
+  const workRadius = await frame
+    .locator('[data-node-id="art_works_work_tidal_image"]')
+    .evaluate((el) => getComputedStyle(el).borderRadius);
+  expect(workRadius).toBe('0px');
   await expect(frame.locator('h1')).toHaveText('Works');
   const worksGallery = saved.pages[1].root.children.find((node) => node.id === 'art_works_gallery')?.children?.[0];
   expect(worksGallery?.children).toHaveLength(6);

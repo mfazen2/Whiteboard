@@ -186,6 +186,13 @@ describe('template structure', () => {
 
     const contactButtons = buttons(collectNodes(getPage(project, 'page_art_contact').root));
     expect(findButton(contactButtons, 'Email the studio')?.props.href).toBe('mailto:mara@maraellis.example');
+
+    // Every image in the Art portfolio template has square corners.
+    const portfolioImages = collect(project).filter((node) => node.type === 'image');
+    expect(portfolioImages).toHaveLength(14);
+    for (const artwork of portfolioImages) {
+      expect(artwork.style.radius, `${artwork.id} should have square corners`).toBe(0);
+    }
   });
 });
 

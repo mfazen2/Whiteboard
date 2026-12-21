@@ -34,7 +34,7 @@ function workCard(id: string, title: string, meta: string, aspect: '16/9' | '4/3
   return stack(
     id,
     [
-      image(`${id}_image`, alt, { aspect, style: { radius: 16, imageWidth: 520 } }),
+      image(`${id}_image`, alt, { aspect, style: { radius: 0, imageWidth: 520 } }),
       heading(`${id}_title`, title, { fontSize: 22, lineHeight: 1.2 }, 3),
       paragraph(`${id}_meta`, meta, { fontSize: 14, lineHeight: 1.5 }),
     ],
@@ -76,17 +76,17 @@ function createHomePage() {
       primaryButton(`${prefix}canvas_cta`, 'View the works', '/works', { placement: { x: 64, y: 392, w: 208 } }),
       image(`${prefix}canvas_image_1`, 'Abstract painting study, portrait format', {
         aspect: '3/4',
-        style: { radius: 18, imageWidth: 188 },
+        style: { radius: 0, imageWidth: 188 },
         extra: { placement: { x: 648, y: 56, w: 188 } },
       }),
       image(`${prefix}canvas_image_2`, 'Abstract painting study, square format', {
         aspect: '1/1',
-        style: { radius: 18, imageWidth: 200 },
+        style: { radius: 0, imageWidth: 200 },
         extra: { placement: { x: 856, y: 176, w: 200 } },
       }),
       image(`${prefix}canvas_image_3`, 'Abstract painting study, landscape format', {
         aspect: '4/3',
-        style: { radius: 18, imageWidth: 180 },
+        style: { radius: 0, imageWidth: 180 },
         extra: { placement: { x: 650, y: 372, w: 180 } },
       }),
     ],
@@ -155,7 +155,7 @@ function createHomePage() {
           [
             image(`${prefix}about_image`, 'Abstract neutral artwork representing the artist studio', {
               aspect: '3/4',
-              style: { radius: 24, imageWidth: 360 },
+              style: { radius: 0, imageWidth: 360 },
             }),
             stack(
               `${prefix}about_copy`,
@@ -274,7 +274,7 @@ function createAboutPage() {
           [
             image(`${prefix}intro_image`, 'Abstract neutral portrait artwork representing the artist', {
               aspect: '3/4',
-              style: { radius: 24, imageWidth: 360 },
+              style: { radius: 0, imageWidth: 360 },
             }),
             stack(
               `${prefix}intro_copy`,
