@@ -1,9 +1,12 @@
 import React from 'react';
 import {
   Check,
+  ChevronDown,
   Download,
   Eye,
   FilePlus,
+  FileText,
+  LayoutTemplate,
   Monitor,
   Palette,
   Pencil,
@@ -13,6 +16,7 @@ import {
   Tablet,
   Undo2,
 } from 'lucide-react';
+import { getPageDisplayName } from '@whiteboard/document';
 import { DEVICE_ORDER, DEVICES } from '../devices.js';
 
 const DEVICE_ICONS = {
@@ -24,6 +28,9 @@ const DEVICE_ICONS = {
 export default function TopBar({
   siteName,
   onRename,
+  pages,
+  activePageId,
+  onSelectPage,
   mode,
   isPreview,
   onModeChange,
@@ -39,6 +46,7 @@ export default function TopBar({
   exporting,
   onReplay,
   onNewBlank,
+  onOpenTemplates,
 }) {
   return (
     <header className="topbar">
@@ -67,6 +75,38 @@ export default function TopBar({
           onClick={onNewBlank}
         >
           <FilePlus size={16} strokeWidth={1.8} aria-hidden="true" />
+        </button>
+        <span className="topbar-divider" aria-hidden="true" />
+        <div
+          className={`page-switcher${isPreview ? ' is-disabled' : ''}`}
+          title={isPreview ? 'Exit preview to switch pages' : 'Switch page'}
+        >
+          <FileText size={15} strokeWidth={1.8} aria-hidden="true" />
+          <select
+            className="page-switcher-select"
+            value={activePageId}
+            disabled={isPreview}
+            aria-label="Current page"
+            title={isPreview ? 'Exit preview to switch pages' : 'Switch page'}
+            onChange={(event) => onSelectPage(event.target.value)}
+          >
+            {pages.map((page) => (
+              <option key={page.id} value={page.id}>
+                {getPageDisplayName(page)}
+              </option>
+            ))}
+          </select>
+          <ChevronDown size={14} strokeWidth={2} className="page-switcher-chevron" aria-hidden="true" />
+        </div>
+        <button
+          type="button"
+          className="topbar-icon-button"
+          title={isPreview ? 'Exit preview to browse templates' : 'Browse templates'}
+          aria-label="Browse templates"
+          disabled={isPreview}
+          onClick={onOpenTemplates}
+        >
+          <LayoutTemplate size={16} strokeWidth={1.8} aria-hidden="true" />
         </button>
         <span className="save-state" title="This draft is saved in this browser">
           <Check size={12} strokeWidth={2} aria-hidden="true" />

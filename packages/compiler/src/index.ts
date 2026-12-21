@@ -202,9 +202,15 @@ function nodeDecls(node: WhiteboardNode, parent: WhiteboardNode | null): Array<s
         const minWidth = parent.props.wrap === false ? '0' : `min(100%, calc(220 * var(--u)))`;
         decls.push('flex:1 1 0', `min-width:${minWidth}`);
       } else if (parent.type === 'grid' && node.type === 'stack') {
-        decls.push('width:100%', 'min-width:0');
+        decls.push('width:100%', 'min-width:0', 'justify-self:start');
       }
     }
+  }
+
+  // Leaf children of rows and grids stay intrinsic so buttons and text do not stretch.
+  if (parent && (parent.type === 'row' || parent.type === 'grid')) {
+    decls.push('min-width:0');
+    if (parent.type === 'grid') decls.push('justify-self:start');
   }
 
   if (node.type === 'heading' || node.type === 'text' || node.type === 'button') {
@@ -328,8 +334,6 @@ body{margin:0}
 .site-root .sb-empty-page{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;min-height:70vh;margin:24px;padding:48px 24px;border:1px dashed color-mix(in srgb, var(--color-mutedText) 45%, transparent);border-radius:16px;color:var(--color-mutedText);text-align:center}
 .site-root .sb-empty-page strong{font:600 15px/1.3 var(--font-body);color:var(--color-text)}
 .site-root .sb-empty-page span{font:400 13px/1.5 var(--font-body)}
-.site-root .sb-row > *,.site-root .sb-grid > *{min-width:0}
-.site-root .sb-grid > *{justify-self:start}
 `.trim();
 }
 
@@ -350,6 +354,7 @@ export function compileDocumentCss(doc: SiteDocument): string {
   const nodeRules: string[] = [];
   const extraRules: string[] = [];
   const stackedBlocks: string[] = [];
+  const mobileGridRules: string[] = [];
 
   const visit = (node: WhiteboardNode, parent: WhiteboardNode | null) => {
     if (node.type !== 'page') {
@@ -452,6 +457,12 @@ export function compileDocumentCss(doc: SiteDocument): string {
         }
       } else {
         nodeRules.push(rule(selector, nodeDecls(node, parent)));
+        // Multi-column grids collapse to a single readable column at mobile widths. This is the
+        // default mobile behavior until per-breakpoint grid column overrides are authored.
+        if (node.type === 'grid') {
+          const columns = Math.round(clampNum(node.style?.columns, 1, 6, 2)!);
+          if (columns > 1) mobileGridRules.push(rule(selector, ['grid-template-columns:1fr']));
+        }
       }
     }
 
@@ -465,6 +476,9 @@ export function compileDocumentCss(doc: SiteDocument): string {
     themeDecls(doc.theme),
     ...nodeRules,
     ...extraRules,
+    ...(mobileGridRules.length > 0
+      ? [`@media (max-width: 767.98px){\n${mobileGridRules.join('\n')}\n}`]
+      : []),
     ...stackedBlocks,
     motionCss(doc),
   ].join('\n');

@@ -1,16 +1,25 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowDown,
   ArrowLeft,
   ArrowRight,
   ArrowUp,
   Copy,
+  FileText,
   GripVertical,
   Layers,
+  LayoutTemplate,
   Plus,
   Trash2,
 } from 'lucide-react';
-import { COMPONENT_DEFS, PALETTE_GROUPS, getNodeLabel } from '@whiteboard/document';
+import {
+  COMPONENT_DEFS,
+  PALETTE_GROUPS,
+  getNodeLabel,
+  getPageDisplayName,
+  isHomePage,
+  normalizePagePath,
+} from '@whiteboard/document';
 import { NodeIcon } from './icons.jsx';
 
 function flattenLayers(nodes, depth, rows) {
@@ -19,6 +28,156 @@ function flattenLayers(nodes, depth, rows) {
     if (node.children?.length) flattenLayers(node.children, depth + 1, rows);
   }
   return rows;
+}
+
+function PageSettings({
+  page,
+  pages,
+  disabled,
+  onRenamePage,
+  onChangePagePath,
+  onDuplicatePage,
+  onDeletePage,
+}) {
+  const isHome = isHomePage(page);
+  const [pathDraft, setPathDraft] = useState(page.path);
+  const [pathError, setPathError] = useState('');
+
+  useEffect(() => {
+    setPathDraft(page.path);
+    setPathError('');
+  }, [page.id, page.path]);
+
+  function applyPath() {
+    if (isHome) return;
+    const normalized = normalizePagePath(pathDraft);
+    if (!normalized) {
+      setPathError('Use lowercase letters, numbers, hyphens, and slashes.');
+      return;
+    }
+    if (normalized === '/') {
+      setPathError('The / path belongs to the home page.');
+      return;
+    }
+    if (pages.some((candidate) => candidate.id !== page.id && candidate.path === normalized)) {
+      setPathError(`Another page already uses ${normalized}.`);
+      return;
+    }
+    if (normalized === page.path) {
+      setPathDraft(normalized);
+      setPathError('');
+      return;
+    }
+    const applied = onChangePagePath(page.id, normalized);
+    if (applied) {
+      setPathDraft(normalized);
+      setPathError('');
+    }
+  }
+
+  return (
+    <div className="page-settings">
+      <label className="field">
+        <span className="field-label">Page name</span>
+        <input
+          className="input"
+          type="text"
+          value={page.name}
+          maxLength={60}
+          spellCheck={false}
+          aria-label="Page name"
+          disabled={disabled}
+          onChange={(event) => onRenamePage(page.id, event.target.value)}
+          onBlur={() => onRenamePage(page.id, getPageDisplayName(page))}
+        />
+      </label>
+
+      {isHome ? (
+        <div className="field">
+          <div className="field-label-row">
+            <span className="field-label">Path</span>
+            <span className="field-hint">Home page</span>
+          </div>
+          <div className="page-path-fixed">
+            <code>/</code>
+            <span>Links to / always open this page.</span>
+          </div>
+        </div>
+      ) : (
+        <div className="field">
+          <label className="field-label" htmlFor={`page-path-${page.id}`}>
+            Path
+          </label>
+          <div className="page-path-row">
+            <input
+              id={`page-path-${page.id}`}
+              className="input page-path-input"
+              type="text"
+              value={pathDraft}
+              spellCheck={false}
+              autoComplete="off"
+              aria-label="Page path"
+              disabled={disabled}
+              onChange={(event) => {
+                setPathDraft(event.target.value);
+                if (pathError) setPathError('');
+              }}
+              onBlur={applyPath}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') {
+                  event.preventDefault();
+                  event.currentTarget.blur();
+                } else if (event.key === 'Escape') {
+                  setPathDraft(page.path);
+                  setPathError('');
+                  event.currentTarget.blur();
+                }
+              }}
+            />
+            <button
+              type="button"
+              className="button button-secondary page-path-apply"
+              disabled={disabled}
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={applyPath}
+            >
+              Apply
+            </button>
+          </div>
+          {pathError ? (
+            <p className="field-error" role="alert">
+              {pathError}
+            </p>
+          ) : (
+            <p className="helper-text">Buttons linked to the old path update automatically.</p>
+          )}
+        </div>
+      )}
+
+      <div className="page-settings-actions">
+        <button
+          type="button"
+          className="page-action-button"
+          disabled={disabled}
+          title="Duplicate this page"
+          onClick={() => onDuplicatePage(page.id)}
+        >
+          <Copy size={13} strokeWidth={1.9} aria-hidden="true" />
+          Duplicate
+        </button>
+        <button
+          type="button"
+          className="page-action-button page-action-danger"
+          disabled={disabled || isHome}
+          title={isHome ? 'The home page cannot be deleted' : 'Delete this page'}
+          onClick={() => onDeletePage(page.id)}
+        >
+          <Trash2 size={14} strokeWidth={1.9} aria-hidden="true" />
+          Delete
+        </button>
+      </div>
+    </div>
+  );
 }
 
 export default function Sidebar({
@@ -32,6 +191,15 @@ export default function Sidebar({
   onPaletteClick,
   layerActions,
   onLayerAction,
+  pages,
+  activePageId,
+  onSelectPage,
+  onAddPage,
+  onRenamePage,
+  onChangePagePath,
+  onDuplicatePage,
+  onDeletePage,
+  onOpenTemplates,
 }) {
   const listRef = useRef(null);
 
@@ -47,7 +215,7 @@ export default function Sidebar({
   const rows = flattenLayers(doc.root.children, 0, []);
 
   return (
-    <aside className="sidebar" aria-label="Blocks and layers">
+    <aside className="sidebar" aria-label="Blocks, layers, and pages">
       <div className="sidebar-tabs" role="tablist" aria-label="Sidebar panels">
         <button
           type="button"
@@ -68,6 +236,16 @@ export default function Sidebar({
         >
           <Layers size={15} strokeWidth={1.9} aria-hidden="true" />
           Layers
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === 'pages'}
+          className={`sidebar-tab${tab === 'pages' ? ' is-active' : ''}`}
+          onClick={() => onTabChange('pages')}
+        >
+          <FileText size={15} strokeWidth={1.9} aria-hidden="true" />
+          Pages
         </button>
       </div>
 
@@ -110,7 +288,9 @@ export default function Sidebar({
             </section>
           ))}
         </div>
-      ) : (
+      ) : null}
+
+      {tab === 'layers' ? (
         <div className="layers-panel" role="tabpanel" aria-label="Layers">
           <div className="layer-toolbar" role="toolbar" aria-label="Selected layer actions">
             <button
@@ -212,7 +392,76 @@ export default function Sidebar({
           </div>
           <p className="layers-footnote">Layer order is reading order, including how a free canvas stacks on smaller screens.</p>
         </div>
-      )}
+      ) : null}
+
+      {tab === 'pages' ? (
+        <div className="pages-panel" role="tabpanel" aria-label="Pages">
+          <div className="pages-toolbar">
+            <button
+              type="button"
+              className="button button-secondary pages-toolbar-button"
+              disabled={disabled}
+              title="Add a new empty page"
+              onClick={onAddPage}
+            >
+              <Plus size={14} strokeWidth={2} aria-hidden="true" />
+              Add page
+            </button>
+            <button
+              type="button"
+              className="button button-secondary pages-toolbar-button"
+              disabled={disabled}
+              title="Browse templates"
+              onClick={onOpenTemplates}
+            >
+              <LayoutTemplate size={14} strokeWidth={1.8} aria-hidden="true" />
+              Templates
+            </button>
+          </div>
+
+          <div className="pages-list">
+            {pages.map((page) => {
+              const active = page.id === activePageId;
+              const home = isHomePage(page);
+              const displayName = getPageDisplayName(page);
+              return (
+                <div key={page.id} className={`page-card${active ? ' is-selected' : ''}`}>
+                  <button
+                    type="button"
+                    className="page-card-main"
+                    aria-pressed={active}
+                    disabled={disabled}
+                    title={active ? `Editing ${displayName}` : `Open ${displayName}`}
+                    onClick={() => onSelectPage(page.id)}
+                  >
+                    <span className="page-card-icon">
+                      <FileText size={15} strokeWidth={1.8} aria-hidden="true" />
+                    </span>
+                    <span className="page-card-copy">
+                      <span className="page-card-name">{displayName}</span>
+                      <span className="page-card-path">{page.path}</span>
+                    </span>
+                    {home ? <span className="page-home-badge">Home</span> : null}
+                  </button>
+                  {active ? (
+                    <PageSettings
+                      page={page}
+                      pages={pages}
+                      disabled={disabled}
+                      onRenamePage={onRenamePage}
+                      onChangePagePath={onChangePagePath}
+                      onDuplicatePage={onDuplicatePage}
+                      onDeletePage={onDeletePage}
+                    />
+                  ) : null}
+                </div>
+              );
+            })}
+          </div>
+
+          <p className="pages-footnote">The page at / is home. New pages start empty; use Templates to replace this site with a full skeleton.</p>
+        </div>
+      ) : null}
     </aside>
   );
 }

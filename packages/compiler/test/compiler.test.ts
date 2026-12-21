@@ -91,6 +91,30 @@ describe('compileDocumentCss for the neutral starter', () => {
     );
     expect(rowCss).toContain('.site-root .sb-row_main{display:flex;flex-direction:row;flex-wrap:wrap;');
   });
+
+  it('keeps grid children intrinsic and collapses multi-column grids on mobile', () => {
+    const doc = createDocument('Grid layout', { id: 'site_grid' });
+    const grid = node('grid', 'grd_cards', {
+      style: { columns: 3 },
+      children: [
+        node('heading', 'hdg_card', { props: { text: 'Card heading', level: 2 } }),
+        node('button', 'btn_card', { props: { label: 'Go', href: '#' } }),
+        node('stack', 'stk_card', { children: [] }),
+      ],
+    });
+    const single = node('grid', 'grd_single', { style: { columns: 1 }, children: [] });
+    doc.root.children = [node('section', 'sec_grid', { children: [grid, single] })];
+
+    const css = compileDocumentCss(doc);
+    const headingStart = css.indexOf('.site-root .sb-hdg_card{');
+    const headingRule = css.slice(headingStart, css.indexOf('}', headingStart));
+    expect(headingRule).toContain('min-width:0;justify-self:start');
+    const buttonStart = css.indexOf('.site-root .sb-btn_card{');
+    const buttonRule = css.slice(buttonStart, css.indexOf('}', buttonStart));
+    expect(buttonRule).toContain('min-width:0;justify-self:start');
+    expect(css).toContain('@media (max-width: 767.98px){\n.site-root .sb-grd_cards{grid-template-columns:1fr}\n}');
+    expect(css).not.toContain('.site-root .sb-grd_single{grid-template-columns:1fr}');
+  });
 });
 
 describe('canvas stack behavior', () => {

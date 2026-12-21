@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import fs from 'node:fs';
 
-const STORAGE_KEY = 'whiteboard:draft:v1:cell';
+const STORAGE_KEY = 'whiteboard:site:v2:cell';
 
 function findSavedNode(node, id) {
   if (!node) return null;
@@ -26,6 +26,12 @@ async function openStudio(page) {
 async function waitSaved(page) {
   await page.waitForTimeout(500);
   return page.evaluate((key) => JSON.parse(window.localStorage.getItem(key) || 'null'), STORAGE_KEY);
+}
+
+function homeRoot(saved) {
+  const home = saved.pages.find((page) => page.path === '/');
+  if (!home) throw new Error('Saved project has no home page');
+  return home.root;
 }
 
 async function startPaletteDrag(page, itemText) {
@@ -56,7 +62,7 @@ test('selects, resizes, moves, and undoes free-positioned elements', async ({ pa
   await page.waitForTimeout(300);
 
   let saved = await waitSaved(page);
-  let savedCard = saved.root.children[1].children[0].children[0];
+  let savedCard = homeRoot(saved).children[1].children[0].children[0];
   const after = await card.boundingBox();
   expect(after.width).toBeGreaterThan(before.width + 25);
   expect(after.height).toBeGreaterThan(before.height + 18);
@@ -67,7 +73,7 @@ test('selects, resizes, moves, and undoes free-positioned elements', async ({ pa
   await page.locator('.topbar-icon-button[aria-label="Undo"]').click();
   await page.waitForTimeout(250);
   saved = await waitSaved(page);
-  savedCard = saved.root.children[1].children[0].children[0];
+  savedCard = homeRoot(saved).children[1].children[0].children[0];
   expect(savedCard.placement).toMatchObject({ x: 64, y: 72, w: 420 });
   expect(savedCard.placement.h).toBeUndefined();
   await expect(page.locator('.topbar-icon-button[aria-label="Redo"]')).toBeEnabled();
@@ -75,7 +81,7 @@ test('selects, resizes, moves, and undoes free-positioned elements', async ({ pa
   await page.locator('.topbar-icon-button[aria-label="Redo"]').click();
   await page.waitForTimeout(250);
   saved = await waitSaved(page);
-  savedCard = saved.root.children[1].children[0].children[0];
+  savedCard = homeRoot(saved).children[1].children[0].children[0];
   expect(savedCard.placement.w).toBeGreaterThan(420);
 
   // Drag the resized card by its own padding (not a text child) to a new position; width/height are preserved.
@@ -92,7 +98,7 @@ test('selects, resizes, moves, and undoes free-positioned elements', async ({ pa
   await page.waitForTimeout(300);
 
   saved = await waitSaved(page);
-  const savedCanvas = saved.root.children[1].children[0];
+  const savedCanvas = homeRoot(saved).children[1].children[0];
   savedCard = findSavedNode(savedCanvas, 'stk_card_clarity');
   expect(savedCard.placement.x).toBeGreaterThan(beforeMove.x + 60);
   expect(savedCard.placement.y).toBeGreaterThan(beforeMove.y + 35);
@@ -133,7 +139,7 @@ test('drags palette blocks into a free canvas and wraps root click-inserts in a 
 
   await expect(page.locator('.inspector-title-copy h2')).toHaveText('Heading');
   let saved = await waitSaved(page);
-  let savedCanvas = saved.root.children[1].children[0];
+  let savedCanvas = homeRoot(saved).children[1].children[0];
   expect(savedCanvas.children).toHaveLength(5);
   const inserted = savedCanvas.children[savedCanvas.children.length - 1];
   expect(inserted.type).toBe('heading');
@@ -145,7 +151,7 @@ test('drags palette blocks into a free canvas and wraps root click-inserts in a 
   await page.locator('.topbar-icon-button[aria-label="Undo"]').click();
   await page.waitForTimeout(250);
   saved = await waitSaved(page);
-  expect(saved.root.children[1].children[0].children).toHaveLength(4);
+  expect(homeRoot(saved).children[1].children[0].children).toHaveLength(4);
   await expect(frame.locator('[data-node-id="' + inserted.id + '"]')).toHaveCount(0);
 
   // Deselect, then click-add a Row. On the page root it becomes a new section with the row inside.
@@ -157,8 +163,8 @@ test('drags palette blocks into a free canvas and wraps root click-inserts in a 
   await expect(page.locator('.inspector-tab.is-active')).toHaveText('Content');
   await expect(page.locator('.toggle-row')).toContainText('Wrap items');
   saved = await waitSaved(page);
-  expect(saved.root.children).toHaveLength(4);
-  const wrapper = saved.root.children[3];
+  expect(homeRoot(saved).children).toHaveLength(4);
+  const wrapper = homeRoot(saved).children[3];
   expect(wrapper.type).toBe('section');
   expect(wrapper.children).toHaveLength(1);
   expect(wrapper.children[0].type).toBe('row');
@@ -241,14 +247,14 @@ test('edits copy and reorders layers from the Layers panel with undo support', a
   await page.locator('.layer-action[aria-label="Move layer up"]').click();
   await page.waitForTimeout(250);
   let saved = await waitSaved(page);
-  const group = saved.root.children[1].children[0].children[0];
+  const group = homeRoot(saved).children[1].children[0].children[0];
   expect(group.children.map((child) => child.id)).toEqual(['txt_clarity', 'hdg_clarity']);
   await expect(card.locator(':scope > div').first()).toHaveAttribute('data-node-id', 'txt_clarity');
 
   await page.locator('.topbar-icon-button[aria-label="Undo"]').click();
   await page.waitForTimeout(200);
   saved = await waitSaved(page);
-  expect(saved.root.children[1].children[0].children[0].children.map((child) => child.id)).toEqual([
+  expect(homeRoot(saved).children[1].children[0].children[0].children.map((child) => child.id)).toEqual([
     'hdg_clarity',
     'txt_clarity',
   ]);
@@ -257,7 +263,7 @@ test('edits copy and reorders layers from the Layers panel with undo support', a
   await page.locator('.layer-action[aria-label="Outdent layer"]').click();
   await page.waitForTimeout(300);
   saved = await waitSaved(page);
-  const canvasNode = saved.root.children[1].children[0];
+  const canvasNode = homeRoot(saved).children[1].children[0];
   const moved = canvasNode.children.find((child) => child.id === 'txt_clarity');
   expect(moved).toBeTruthy();
   expect(moved.placement).toBeTruthy();
@@ -269,11 +275,11 @@ test('edits copy and reorders layers from the Layers panel with undo support', a
   await page.locator('.layer-action[aria-label="Duplicate layer"]').click();
   await page.waitForTimeout(250);
   saved = await waitSaved(page);
-  expect(saved.root.children[1].children[0].children).toHaveLength(6);
+  expect(homeRoot(saved).children[1].children[0].children).toHaveLength(6);
   await page.locator('.layer-action[aria-label="Delete layer"]').click();
   await page.waitForTimeout(250);
   saved = await waitSaved(page);
-  expect(saved.root.children[1].children[0].children).toHaveLength(5);
+  expect(homeRoot(saved).children[1].children[0].children).toHaveLength(5);
   await expect(page.locator('.inspector-title-copy h2')).toHaveText('Site theme');
 });
 
@@ -365,7 +371,7 @@ test('starts from a blank site and restores the local draft after reload', async
   await expect(frame.locator('.sb-empty-page')).toBeVisible();
   await expect(page.locator('.inspector-title-copy h2')).toHaveText('Site theme');
   let saved = await waitSaved(page);
-  expect(saved.root.children).toEqual([]);
+  expect(homeRoot(saved).children).toEqual([]);
 
   // Click-add a heading with no selection: it is wrapped in a new section.
   await page.locator('.palette-item', { hasText: 'A short title that introduces a section.' }).click();
@@ -374,9 +380,9 @@ test('starts from a blank site and restores the local draft after reload', async
   await expect(page.locator('.inspector-title-copy h2')).toHaveText('Heading');
 
   saved = await waitSaved(page);
-  expect(saved.root.children).toHaveLength(1);
-  expect(saved.root.children[0].type).toBe('section');
-  expect(saved.root.children[0].children[0].type).toBe('heading');
+  expect(homeRoot(saved).children).toHaveLength(1);
+  expect(homeRoot(saved).children[0].type).toBe('section');
+  expect(homeRoot(saved).children[0].children[0].type).toBe('heading');
 
   // Reload: the draft comes back from local storage, not the starter.
   await page.reload();
@@ -384,5 +390,5 @@ test('starts from a blank site and restores the local draft after reload', async
   await expect(canvas(page).locator('[data-node-id="sec_hero"]')).toHaveCount(0);
   await expect(page.locator('.inspector-title-copy h2')).toHaveText('Site theme');
   saved = await page.evaluate((key) => JSON.parse(window.localStorage.getItem(key) || 'null'), STORAGE_KEY);
-  expect(saved.root.children[0].children[0].props.text).toBe('A clear headline');
+  expect(homeRoot(saved).children[0].children[0].props.text).toBe('A clear headline');
 });

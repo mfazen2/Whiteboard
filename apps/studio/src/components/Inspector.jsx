@@ -12,6 +12,7 @@ import {
   createThemeFromPalette,
   getNodeLabel,
   getNodeTypeLabel,
+  getPageDisplayName,
 } from '@whiteboard/document';
 import { NodeIcon } from './icons.jsx';
 import {
@@ -115,6 +116,7 @@ function palettesMatch(theme, palette) {
 
 export default function Inspector({
   doc,
+  pages = [],
   node,
   theme,
   isPreview,
@@ -326,7 +328,9 @@ export default function Inspector({
             />
           </Section>
         );
-      case 'button':
+      case 'button': {
+        const currentHref = typeof props.href === 'string' ? props.href : '';
+        const linkedPagePath = pages.some((page) => page.path === currentHref) ? currentHref : '';
         return (
           <Section title="Button">
             <TextControl
@@ -334,15 +338,34 @@ export default function Inspector({
               value={props.label ?? ''}
               onChange={(value) => setProp('label', value, 'label')}
             />
+            <SelectControl
+              label="Link to a page"
+              value={linkedPagePath}
+              options={[
+                { value: '', label: 'Choose a page (optional)' },
+                ...pages.map((page) => ({
+                  value: page.path,
+                  label: `${getPageDisplayName(page)} · ${page.path}`,
+                })),
+              ]}
+              onChange={(value) => {
+                const page = pages.find((candidate) => candidate.path === value);
+                if (page) setProp('href', page.path, 'href');
+              }}
+            />
             <TextControl
-              label="Link"
-              value={props.href ?? ''}
+              label="Or enter a custom link"
+              value={currentHref}
               placeholder="https://example.com or #"
               onChange={(value) => setProp('href', value, 'href')}
             />
-            <p className="helper-text">Links can use https://, http://, mailto:, tel:, a #anchor, or a path starting with /.</p>
+            <p className="helper-text">
+              Links can use https://, http://, mailto:, tel:, a #anchor, or a path starting with /. Page links follow
+              that page when its path changes.
+            </p>
           </Section>
         );
+      }
       case 'image': {
         const aspect = ASPECT_OPTIONS.some((option) => option.value === props.aspect) ? props.aspect : '4/3';
         return (

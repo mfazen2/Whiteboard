@@ -1,21 +1,37 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   COLOR_TOKENS,
   FONT_KEYS,
+  HOME_PAGE_ID,
   PAGE_ROOT_ID,
+  SITE_SCHEMA_VERSION,
+  TEMPLATES,
+  addPage as addProjectPage,
   applyCommand,
   canMoveUnder,
   cloneSubtreeWithNewIds,
-  createDocument,
-  createStarterDocument,
+  createBlankProject,
+  createProjectFromTemplate,
+  createStarterProject,
+  deletePage as deleteProjectPage,
+  duplicatePage as duplicateProjectPage,
   findNode,
   findParent,
+  getHomePage,
   getNodeTypeLabel,
+  getPage,
+  getPageDisplayName,
+  getTemplate,
+  migrateLegacyDocument,
+  renamePage as renameProjectPage,
+  renamePagePath,
   siblingIndex,
+  toPageDocument,
 } from '@whiteboard/document';
 import TopBar from './components/TopBar.jsx';
 import Sidebar from './components/Sidebar.jsx';
 import Inspector from './components/Inspector.jsx';
+import TemplatesDialog from './components/TemplatesDialog.jsx';
 import { NodeIcon } from './components/icons.jsx';
 import { DEVICES } from './devices.js';
 import {
@@ -27,7 +43,8 @@ import {
 import { useDocumentHistory } from './history.js';
 import { buildExportHtml, downloadHtml, slugifyFilename } from './exportHtml.js';
 
-const STORAGE_KEY = 'whiteboard:draft:v1:cell';
+const STORAGE_KEY = 'whiteboard:site:v2:cell';
+const LEGACY_STORAGE_KEY = 'whiteboard:draft:v1:cell';
 const SANDBOX_URL = import.meta.env.VITE_SANDBOX_URL || 'http://127.0.0.1:5174';
 
 function sandboxOrigin() {
@@ -54,31 +71,69 @@ function makeNonce() {
   return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
 }
 
-function loadInitialDocument() {
+function isValidTheme(theme) {
+  return Boolean(
+    theme &&
+      COLOR_TOKENS.every((token) => typeof theme.colors?.[token] === 'string') &&
+      FONT_KEYS.includes(theme.fonts?.heading) &&
+      FONT_KEYS.includes(theme.fonts?.body),
+  );
+}
+
+function isValidStoredPage(page) {
+  return Boolean(
+    page &&
+      typeof page.id === 'string' &&
+      typeof page.name === 'string' &&
+      typeof page.path === 'string' &&
+      page.root?.type === 'page' &&
+      Array.isArray(page.root.children),
+  );
+}
+
+function isValidProject(value) {
+  if (
+    !value ||
+    value.schemaVersion !== SITE_SCHEMA_VERSION ||
+    typeof value.name !== 'string' ||
+    !isValidTheme(value.theme) ||
+    !Array.isArray(value.pages) ||
+    value.pages.length === 0 ||
+    !value.pages.every(isValidStoredPage)
+  ) {
+    return false;
+  }
+  const pageIds = new Set(value.pages.map((page) => page.id));
+  const paths = new Set(value.pages.map((page) => page.path));
+  return pageIds.size === value.pages.length && paths.size === value.pages.length && paths.has('/');
+}
+
+function isLegacyDocument(value) {
+  return Boolean(
+    value &&
+      value.schemaVersion === 1 &&
+      value.root?.type === 'page' &&
+      Array.isArray(value.root.children) &&
+      isValidTheme(value.theme),
+  );
+}
+
+function loadInitialProject() {
   try {
     const stored = window.localStorage.getItem(STORAGE_KEY);
     if (stored) {
       const parsed = JSON.parse(stored);
-      const theme = parsed?.theme;
-      const themeValid =
-        theme &&
-        COLOR_TOKENS.every((token) => typeof theme.colors?.[token] === 'string') &&
-        FONT_KEYS.includes(theme.fonts?.heading) &&
-        FONT_KEYS.includes(theme.fonts?.body);
-      if (
-        parsed &&
-        parsed.schemaVersion === 1 &&
-        parsed.root?.type === 'page' &&
-        Array.isArray(parsed.root.children) &&
-        themeValid
-      ) {
-        return parsed;
-      }
+      if (isValidProject(parsed)) return parsed;
+    }
+    const legacyStored = window.localStorage.getItem(LEGACY_STORAGE_KEY);
+    if (legacyStored) {
+      const legacy = JSON.parse(legacyStored);
+      if (isLegacyDocument(legacy)) return migrateLegacyDocument(legacy);
     }
   } catch {
-    // Corrupt or unavailable local storage falls back to the neutral starter.
+    // Corrupt or unavailable storage falls back to the neutral starter project.
   }
-  return createStarterDocument();
+  return createStarterProject();
 }
 
 function themesEqual(a, b) {
@@ -92,8 +147,9 @@ function themesEqual(a, b) {
 }
 
 export default function App() {
-  const { doc, canUndo, canRedo, commit, undo, redo, reset } = useDocumentHistory(loadInitialDocument);
+  const { doc, canUndo, canRedo, commit, undo, redo, reset } = useDocumentHistory(loadInitialProject);
 
+  const [activePageId, setActivePageId] = useState(() => getHomePage(doc).id);
   const [selectedId, setSelectedId] = useState(null);
   const [mode, setMode] = useState('edit');
   const [device, setDevice] = useState('desktop');
@@ -102,6 +158,7 @@ export default function App() {
   const [workspaceWidth, setWorkspaceWidth] = useState(920);
   const [paletteDrag, setPaletteDrag] = useState(null);
   const [exporting, setExporting] = useState(false);
+  const [templatesOpen, setTemplatesOpen] = useState(false);
   const [toast, setToast] = useState(null);
 
   const docRef = useRef(doc);
@@ -110,6 +167,14 @@ export default function App() {
   selectedIdRef.current = selectedId;
   const modeRef = useRef(mode);
   modeRef.current = mode;
+
+  // The active page falls back to home if a history step removed the page that was open.
+  const activePage = getPage(doc, activePageId);
+  const activePageIdRef = useRef(activePage.id);
+  activePageIdRef.current = activePage.id;
+  const pageView = useMemo(() => toPageDocument(doc, activePageId), [doc, activePageId]);
+  const pageViewRef = useRef(pageView);
+  pageViewRef.current = pageView;
 
   const iframeRef = useRef(null);
   const workspaceRef = useRef(null);
@@ -129,10 +194,10 @@ export default function App() {
   const frameViewportHeight = isPreview ? deviceConfig.previewHeight : Math.max(240, frameHeight);
   const wrapperWidth = deviceConfig.width * scale;
   const wrapperHeight = frameViewportHeight * scale;
-  const selectedNode = selectedId ? findNode(doc.root, selectedId) : null;
+  const selectedNode = selectedId ? findNode(pageView.root, selectedId) : null;
 
   // ---------------------------------------------------------------------------
-  // Sandbox bridge
+  // Sandbox bridge (always scoped to the active page's single-page view)
   // ---------------------------------------------------------------------------
 
   function postToSandbox(type, payload = {}) {
@@ -147,11 +212,11 @@ export default function App() {
   }
 
   readyHandlerRef.current = () => {
-    if (!docRef.current) return;
+    if (!pageViewRef.current) return;
     nonceRef.current = makeNonce();
     sandboxReadyRef.current = true;
     postToSandbox('init', {
-      doc: docRef.current,
+      doc: pageViewRef.current,
       mode: modeRef.current,
       selectedId: selectedIdRef.current,
     });
@@ -176,8 +241,8 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    postToSandbox('doc:update', { doc });
-  }, [doc]);
+    postToSandbox('doc:update', { doc: pageView });
+  }, [pageView]);
 
   useEffect(() => {
     postToSandbox('mode:set', { mode });
@@ -188,8 +253,21 @@ export default function App() {
   }, [selectedId]);
 
   useEffect(() => {
-    if (selectedId && !findNode(doc.root, selectedId)) setSelectedId(null);
-  }, [doc, selectedId]);
+    if (selectedId && !findNode(pageView.root, selectedId)) setSelectedId(null);
+  }, [pageView, selectedId]);
+
+  // If undo/redo (or deleting a page) leaves the active page missing, fall back to home.
+  useEffect(() => {
+    if (!doc.pages.some((page) => page.id === activePageId)) {
+      setActivePageId(getHomePage(doc).id);
+      setSelectedId(null);
+    }
+  }, [doc, activePageId]);
+
+  // Start each page at the top of the workspace.
+  useEffect(() => {
+    workspaceRef.current?.scrollTo({ top: 0, left: 0 });
+  }, [activePageId]);
 
   // ---------------------------------------------------------------------------
   // Local persistence, document title, workspace measurement
@@ -199,6 +277,7 @@ export default function App() {
     const timer = setTimeout(() => {
       try {
         window.localStorage.setItem(STORAGE_KEY, JSON.stringify(doc));
+        window.localStorage.removeItem(LEGACY_STORAGE_KEY);
       } catch {
         // Storage can be full or unavailable; the in-memory draft still works.
       }
@@ -236,26 +315,48 @@ export default function App() {
     }, 2800);
   }
 
+  function cancelPaletteGesture() {
+    if (paletteGestureRef.current) paletteGestureRef.current.cancel?.();
+  }
+
   // ---------------------------------------------------------------------------
-  // Editing handlers
+  // Page-scoped command helpers
   // ---------------------------------------------------------------------------
 
+  /** Apply a single-page command to the active page while keeping the project as history state. */
+  function commitPage(updater, options = {}) {
+    const pageId = options.pageId ?? activePageIdRef.current;
+    commit(
+      (previous) => {
+        if (!previous.pages.some((page) => page.id === pageId)) return previous;
+        const view = toPageDocument(previous, pageId);
+        const nextView = updater(view);
+        if (!nextView || nextView === view) return previous;
+        return {
+          ...previous,
+          pages: previous.pages.map((page) => (page.id === pageId ? { ...page, root: nextView.root } : page)),
+        };
+      },
+      { mergeKey: options.mergeKey },
+    );
+  }
+
   function updateProps(nodeId, patch, fieldKey) {
-    commit((previous) => applyCommand(previous, { type: 'setProps', nodeId, props: patch }), {
+    commitPage((view) => applyCommand(view, { type: 'setProps', nodeId, props: patch }), {
       mergeKey: `input:props:${nodeId}:${fieldKey}`,
     });
   }
 
   function updateStyle(nodeId, patch, fieldKey) {
-    commit(
-      (previous) => {
-        const node = findNode(previous.root, nodeId);
-        if (!node) return previous;
+    commitPage(
+      (view) => {
+        const node = findNode(view.root, nodeId);
+        if (!node) return view;
         const nextStyle = { ...node.style, ...patch };
         for (const [key, value] of Object.entries(patch)) {
           if (value === undefined) delete nextStyle[key];
         }
-        return applyCommand(previous, { type: 'setStyle', nodeId, style: nextStyle });
+        return applyCommand(view, { type: 'setStyle', nodeId, style: nextStyle });
       },
       { mergeKey: `input:style:${nodeId}:${fieldKey}` },
     );
@@ -265,7 +366,14 @@ export default function App() {
     commit(
       (previous) => {
         if (themesEqual(previous.theme, nextTheme)) return previous;
-        return applyCommand(previous, { type: 'setTheme', theme: nextTheme });
+        return {
+          ...previous,
+          theme: {
+            name: nextTheme.name,
+            colors: { ...nextTheme.colors },
+            fonts: { ...nextTheme.fonts },
+          },
+        };
       },
       { mergeKey: `input:theme:${fieldKey}` },
     );
@@ -282,38 +390,40 @@ export default function App() {
         if (hover) clean.hover = hover;
       }
     }
-    commit((previous) => applyCommand(previous, { type: 'setMotion', nodeId, motion: clean }), {
+    commitPage((view) => applyCommand(view, { type: 'setMotion', nodeId, motion: clean }), {
       mergeKey: `input:motion:${nodeId}:${fieldKey}`,
     });
   }
 
   function handleRename(value) {
-    commit((previous) => applyCommand(previous, { type: 'rename', name: value }), { mergeKey: 'doc:name' });
+    commit((previous) => ({ ...previous, name: String(value ?? '').slice(0, 80) }), {
+      mergeKey: 'doc:name',
+    });
   }
 
   function handlePaletteClick(nodeType) {
-    if (modeRef.current !== 'edit' || !docRef.current) return;
-    const currentDoc = docRef.current;
-    const target = chooseClickInsertTarget(currentDoc, selectedIdRef.current, nodeType);
-    const built = buildInsertCommand(currentDoc, nodeType, target);
+    if (modeRef.current !== 'edit' || !pageViewRef.current) return;
+    const currentView = pageViewRef.current;
+    const target = chooseClickInsertTarget(currentView, selectedIdRef.current, nodeType);
+    const built = buildInsertCommand(currentView, nodeType, target);
     if (!built) return;
-    commit((previous) => applyCommand(previous, built.command));
+    commitPage((view) => applyCommand(view, built.command));
     setSelectedId(built.node.id);
   }
 
   function handleDropInsert(nodeType, target) {
-    if (modeRef.current !== 'edit' || !docRef.current || !target) return;
-    const built = buildInsertCommand(docRef.current, nodeType, target);
+    if (modeRef.current !== 'edit' || !pageViewRef.current || !target) return;
+    const built = buildInsertCommand(pageViewRef.current, nodeType, target);
     if (!built) return;
-    commit((previous) => applyCommand(previous, built.command));
+    commitPage((view) => applyCommand(view, built.command));
     setSelectedId(built.node.id);
   }
 
   function handleNodeDrop(nodeId, target) {
-    if (modeRef.current !== 'edit' || !docRef.current || !target) return;
-    const command = buildMoveCommand(docRef.current, nodeId, target);
+    if (modeRef.current !== 'edit' || !pageViewRef.current || !target) return;
+    const command = buildMoveCommand(pageViewRef.current, nodeId, target);
     if (!command) return;
-    commit((previous) => applyCommand(previous, command));
+    commitPage((view) => applyCommand(view, command));
     setSelectedId(nodeId);
   }
 
@@ -321,7 +431,7 @@ export default function App() {
     if (modeRef.current !== 'edit' || !nodeId || !placement) return;
     if (!['x', 'y', 'w'].every((key) => typeof placement[key] === 'number' && Number.isFinite(placement[key]))) return;
     if (placement.h !== undefined && !Number.isFinite(placement.h)) return;
-    commit((previous) => applyCommand(previous, { type: 'setPlacement', nodeId, placement }), {
+    commitPage((view) => applyCommand(view, { type: 'setPlacement', nodeId, placement }), {
       mergeKey: typeof gestureId === 'string' && gestureId ? gestureId : undefined,
     });
   }
@@ -329,7 +439,7 @@ export default function App() {
   function handleModeChange(nextMode) {
     if (nextMode !== 'edit' && nextMode !== 'preview') return;
     if (nextMode === modeRef.current) return;
-    if (paletteGestureRef.current) paletteGestureRef.current.cancel?.();
+    cancelPaletteGesture();
     setMode(nextMode);
   }
 
@@ -337,7 +447,7 @@ export default function App() {
     if (modeRef.current === 'preview') {
       postToSandbox('motion:replay', {});
     } else {
-      if (paletteGestureRef.current) paletteGestureRef.current.cancel?.();
+      cancelPaletteGesture();
       setMode('preview');
     }
   }
@@ -348,17 +458,17 @@ export default function App() {
 
   function handleLayerAction(action) {
     if (modeRef.current !== 'edit') return;
-    const currentDoc = docRef.current;
+    const currentView = pageViewRef.current;
     const nodeId = selectedIdRef.current;
     if (!nodeId) return;
-    const node = findNode(currentDoc.root, nodeId);
+    const node = findNode(currentView.root, nodeId);
     if (!node || node.id === PAGE_ROOT_ID) return;
-    const parent = findParent(currentDoc.root, nodeId);
+    const parent = findParent(currentView.root, nodeId);
     if (!parent) return;
     const index = siblingIndex(parent, nodeId);
 
     if (action === 'delete') {
-      commit((previous) => applyCommand(previous, { type: 'remove', nodeId }));
+      commitPage((view) => applyCommand(view, { type: 'remove', nodeId }));
       setSelectedId(null);
       return;
     }
@@ -374,7 +484,7 @@ export default function App() {
           y: clamp(clone.placement.y + 24, 0, Math.max(0, designHeight - (clone.placement.h ?? 80))),
         };
       }
-      commit((previous) => applyCommand(previous, { type: 'insert', parentId: parent.id, index: index + 1, node: clone }));
+      commitPage((view) => applyCommand(view, { type: 'insert', parentId: parent.id, index: index + 1, node: clone }));
       setSelectedId(clone.id);
       return;
     }
@@ -382,33 +492,33 @@ export default function App() {
     if (action === 'up' || action === 'down') {
       const targetIndex = getSiblingMoveIndex(parent, index, action === 'up' ? -1 : 1);
       if (targetIndex === index) return;
-      const command = buildMoveCommand(currentDoc, nodeId, { parentId: parent.id, index: targetIndex });
+      const command = buildMoveCommand(currentView, nodeId, { parentId: parent.id, index: targetIndex });
       if (!command) return;
-      commit((previous) => applyCommand(previous, command));
+      commitPage((view) => applyCommand(view, command));
       return;
     }
 
     if (action === 'outdent') {
       if (parent.id === PAGE_ROOT_ID) return;
-      const grandparent = findParent(currentDoc.root, parent.id);
-      if (!grandparent || !canMoveUnder(currentDoc, nodeId, grandparent.id)) return;
+      const grandparent = findParent(currentView.root, parent.id);
+      if (!grandparent || !canMoveUnder(currentView, nodeId, grandparent.id)) return;
       const targetIndex = siblingIndex(grandparent, parent.id) + 1;
-      const command = buildMoveCommand(currentDoc, nodeId, { parentId: grandparent.id, index: targetIndex });
+      const command = buildMoveCommand(currentView, nodeId, { parentId: grandparent.id, index: targetIndex });
       if (!command) return;
-      commit((previous) => applyCommand(previous, command));
+      commitPage((view) => applyCommand(view, command));
       return;
     }
 
     if (action === 'indent') {
       if (index === 0) return;
       const previousSibling = parent.children[index - 1];
-      if (!previousSibling || !canMoveUnder(currentDoc, nodeId, previousSibling.id)) return;
-      const command = buildMoveCommand(currentDoc, nodeId, {
+      if (!previousSibling || !canMoveUnder(currentView, nodeId, previousSibling.id)) return;
+      const command = buildMoveCommand(currentView, nodeId, {
         parentId: previousSibling.id,
         index: (previousSibling.children ?? []).length,
       });
       if (!command) return;
-      commit((previous) => applyCommand(previous, command));
+      commitPage((view) => applyCommand(view, command));
     }
   }
 
@@ -421,7 +531,7 @@ export default function App() {
     canDelete: false,
   };
   if (selectedNode && selectedNode.id !== PAGE_ROOT_ID) {
-    const parent = findParent(doc.root, selectedNode.id);
+    const parent = findParent(pageView.root, selectedNode.id);
     layerActions.canDuplicate = true;
     layerActions.canDelete = true;
     if (parent) {
@@ -429,12 +539,12 @@ export default function App() {
       layerActions.canMoveUp = index > 0;
       layerActions.canMoveDown = index < (parent.children ?? []).length - 1;
       if (parent.id !== PAGE_ROOT_ID) {
-        const grandparent = findParent(doc.root, parent.id);
-        layerActions.canOutdent = Boolean(grandparent && canMoveUnder(doc, selectedNode.id, grandparent.id));
+        const grandparent = findParent(pageView.root, parent.id);
+        layerActions.canOutdent = Boolean(grandparent && canMoveUnder(pageView, selectedNode.id, grandparent.id));
       }
       if (index > 0) {
         const previousSibling = parent.children[index - 1];
-        layerActions.canIndent = Boolean(previousSibling && canMoveUnder(doc, selectedNode.id, previousSibling.id));
+        layerActions.canIndent = Boolean(previousSibling && canMoveUnder(pageView, selectedNode.id, previousSibling.id));
       }
     }
   }
@@ -455,6 +565,7 @@ export default function App() {
 
   useEffect(() => {
     const onKeyDown = (event) => {
+      if (templatesOpen) return;
       const target = event.target;
       const editing =
         target instanceof HTMLElement &&
@@ -534,7 +645,7 @@ export default function App() {
   }
 
   function onPalettePointerDown(event, nodeType) {
-    if (modeRef.current !== 'edit' || !docRef.current) return;
+    if (modeRef.current !== 'edit' || !pageViewRef.current) return;
     if (event.pointerType === 'mouse' && event.button !== 0) return;
     if (paletteGestureRef.current) cleanupPaletteGesture(paletteGestureRef.current);
 
@@ -705,16 +816,121 @@ export default function App() {
   };
 
   // ---------------------------------------------------------------------------
-  // Document-level commands
+  // Page management
   // ---------------------------------------------------------------------------
 
-  function handleNewBlank() {
-    if (paletteGestureRef.current) paletteGestureRef.current.cancel?.();
-    const confirmed = window.confirm('Start a new blank site? This clears the current draft from this browser.');
+  function selectPage(pageId) {
+    if (modeRef.current !== 'edit') return;
+    if (!docRef.current.pages.some((page) => page.id === pageId)) return;
+    if (pageId === activePageIdRef.current) return;
+    cancelPaletteGesture();
+    setSelectedId(null);
+    setActivePageId(pageId);
+  }
+
+  function handleAddPage() {
+    if (modeRef.current !== 'edit') return;
+    cancelPaletteGesture();
+    const result = addProjectPage(docRef.current);
+    if (!result.ok) {
+      showToast(result.error, 'error');
+      return;
+    }
+    commit(() => result.project);
+    setSelectedId(null);
+    setActivePageId(result.pageId);
+    showToast(`Added page “${getPageDisplayName(result.page)}”`);
+  }
+
+  function handleRenamePage(pageId, name) {
+    commit(
+      (previous) => {
+        const result = renameProjectPage(previous, pageId, name);
+        return result.ok ? result.project : previous;
+      },
+      { mergeKey: `page:name:${pageId}` },
+    );
+  }
+
+  function handleChangePagePath(pageId, rawPath) {
+    const result = renamePagePath(docRef.current, pageId, rawPath);
+    if (!result.ok) {
+      showToast(result.error, 'error');
+      return false;
+    }
+    commit(() => result.project, { mergeKey: `page:path:${pageId}` });
+    return true;
+  }
+
+  function handleDuplicatePage(pageId) {
+    if (modeRef.current !== 'edit') return;
+    cancelPaletteGesture();
+    const source = docRef.current.pages.find((page) => page.id === pageId);
+    const result = duplicateProjectPage(docRef.current, pageId);
+    if (!result.ok) {
+      showToast(result.error, 'error');
+      return;
+    }
+    commit(() => result.project);
+    setSelectedId(null);
+    setActivePageId(result.pageId);
+    showToast(`Duplicated “${getPageDisplayName(source)}” as “${getPageDisplayName(result.page)}”`);
+  }
+
+  function handleDeletePage(pageId) {
+    if (modeRef.current !== 'edit') return;
+    const page = docRef.current.pages.find((candidate) => candidate.id === pageId);
+    if (!page) return;
+    const label = getPageDisplayName(page);
+    const confirmed = window.confirm(`Delete the “${label}” page? You can undo this with Ctrl+Z.`);
     if (!confirmed) return;
-    reset(createDocument('Untitled site'));
+    cancelPaletteGesture();
+    const result = deleteProjectPage(docRef.current, pageId);
+    if (!result.ok) {
+      showToast(result.error, 'error');
+      return;
+    }
+    const wasActive = activePageIdRef.current === pageId;
+    commit(() => result.project);
+    if (wasActive) {
+      setSelectedId(null);
+      setActivePageId(getHomePage(result.project).id);
+    }
+    showToast(`Deleted page “${label}”`);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Templates and document-level commands
+  // ---------------------------------------------------------------------------
+
+  function handleOpenTemplates() {
+    if (modeRef.current !== 'edit') return;
+    cancelPaletteGesture();
+    setTemplatesOpen(true);
+  }
+
+  function handleApplyTemplate(templateId) {
+    cancelPaletteGesture();
+    const definition = getTemplate(templateId) ?? TEMPLATES[0];
+    const nextProject = createProjectFromTemplate(definition.id);
+    commit(() => nextProject);
     setSelectedId(null);
     setMode('edit');
+    setTemplatesOpen(false);
+    setActivePageId(getHomePage(nextProject).id);
+    showToast(`Applied the ${definition.name} template — undo is available`);
+  }
+
+  function handleNewBlank() {
+    cancelPaletteGesture();
+    const confirmed = window.confirm('Start a new blank site? This clears the current draft from this browser.');
+    if (!confirmed) return;
+    const blank = createBlankProject('Untitled site');
+    reset(blank);
+    setSelectedId(null);
+    setMode('edit');
+    setTemplatesOpen(false);
+    setActivePageId(HOME_PAGE_ID);
     setFrameHeight(640);
     showToast('Started a blank site');
   }
@@ -723,8 +939,11 @@ export default function App() {
     if (exporting) return;
     setExporting(true);
     try {
-      const html = await buildExportHtml(docRef.current);
-      const filename = `${slugifyFilename(docRef.current.name)}.html`;
+      const currentDoc = docRef.current;
+      const page = getPage(currentDoc, activePageIdRef.current);
+      const html = await buildExportHtml(pageViewRef.current);
+      const pageSuffix = page.path === '/' ? '' : `-${slugifyFilename(getPageDisplayName(page))}`;
+      const filename = `${slugifyFilename(currentDoc.name)}${pageSuffix}.html`;
       downloadHtml(filename, html);
       showToast(`Exported ${filename}`);
     } catch (error) {
@@ -743,6 +962,9 @@ export default function App() {
       <TopBar
         siteName={doc.name ?? ''}
         onRename={handleRename}
+        pages={doc.pages}
+        activePageId={activePage.id}
+        onSelectPage={selectPage}
         mode={mode}
         isPreview={isPreview}
         onModeChange={handleModeChange}
@@ -758,13 +980,14 @@ export default function App() {
         exporting={exporting}
         onReplay={() => postToSandbox('motion:replay', {})}
         onNewBlank={handleNewBlank}
+        onOpenTemplates={handleOpenTemplates}
       />
 
       <div className="app-body">
         <Sidebar
           tab={sideTab}
           onTabChange={setSideTab}
-          doc={doc}
+          doc={pageView}
           disabled={isPreview}
           selectedId={selectedId}
           onSelectNode={setSelectedId}
@@ -772,13 +995,22 @@ export default function App() {
           onPaletteClick={handlePaletteClick}
           layerActions={layerActions}
           onLayerAction={handleLayerAction}
+          pages={doc.pages}
+          activePageId={activePage.id}
+          onSelectPage={selectPage}
+          onAddPage={handleAddPage}
+          onRenamePage={handleRenamePage}
+          onChangePagePath={handleChangePagePath}
+          onDuplicatePage={handleDuplicatePage}
+          onDeletePage={handleDeletePage}
+          onOpenTemplates={handleOpenTemplates}
         />
 
         <main className="workspace" ref={workspaceRef} aria-label="Canvas workspace">
           <div className="workspace-inner">
             <div className="stage-meta" style={{ width: wrapperWidth }}>
               <span className="stage-meta-label">
-                {deviceConfig.label} · {deviceConfig.width}px
+                {getPageDisplayName(activePage)} · {deviceConfig.label} · {deviceConfig.width}px
               </span>
               <span className="stage-meta-zoom">
                 {isPreview ? 'Preview · ' : ''}
@@ -804,7 +1036,8 @@ export default function App() {
 
         <aside className="inspector-panel" aria-label="Inspector">
           <Inspector
-            doc={doc}
+            doc={pageView}
+            pages={doc.pages}
             node={selectedNode}
             theme={doc.theme}
             isPreview={isPreview}
@@ -816,6 +1049,14 @@ export default function App() {
           />
         </aside>
       </div>
+
+      {templatesOpen ? (
+        <TemplatesDialog
+          templates={TEMPLATES}
+          onApply={handleApplyTemplate}
+          onClose={() => setTemplatesOpen(false)}
+        />
+      ) : null}
 
       {paletteDrag ? (
         <div className="drag-chip" style={{ left: dragChipLeft, top: dragChipTop }} aria-hidden="true">

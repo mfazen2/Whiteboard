@@ -12,12 +12,14 @@ Repository: <https://github.com/mfazen2/Whiteboard>
 - **Drag and drop.** Drag blocks from the Add panel into the page or onto a canvas. A blueprint line, ghost rectangle, or container highlight previews the exact target. Clicking a block adds it to the current selection; blocks added to an empty page root are wrapped in a section automatically.
 - **Canvas manipulation.** Drag free elements to reposition them, resize them with eight handles, and use the Layers panel to reorder, indent, outdent, duplicate, or delete. Position changes inside a canvas preserve layer/reading order.
 - **Layers.** The tree is keyboard accessible; toolbar buttons mirror the layer operations. Layer order controls reading order, including how a canvas stacks.
+- **Multiple pages.** The Home page lives at `/`; add, rename, switch, duplicate, and delete pages from the Pages tab or switch quickly in the top bar. Each other page has its own editable path. Changing a page's path automatically updates internal buttons that link to it, and buttons can be pointed at a page from the Inspector.
+- **Templates.** The Templates gallery offers a Neutral starter plus Blog, E-commerce, and Art portfolio skeletons. Applying a template is undoable and packs multiple linked pages, sample copy, and layouts — all in the neutral Mono theme so no visual identity is forced on the user.
 - **Themes.** Six curated palettes, font pairings, per-role color editing, and contrast warnings. Element styles can follow theme tokens or use custom literal colors; custom colors survive palette changes.
 - **Animations.** Entrance presets (fade, rise, slide from left/right, zoom) with load or scroll triggers, duration, delay, easing, and travel distance, plus hover lift/zoom. Motion respects `prefers-reduced-motion` and fails visible when JavaScript is unavailable.
 - **Preview.** Edit and Preview modes, a replay control, desktop/tablet/mobile widths, and scaled canvas rendering. Preview uses a real fixed-height viewport inside the iframe so scroll-triggered motion behaves like a published page.
 - **Undo/redo and shortcuts.** Buttons and keyboard shortcuts for undo, redo, duplicate, delete, deselect, and exit-preview. Shortcuts work whether focus is in the Whiteboard shell or the canvas iframe.
 - **Static export.** “Export HTML” downloads a self-contained page (plain HTML, compiled CSS, a tiny motion script, no editor or framework runtime). `pnpm export:demo` produces the same output from the CLI.
-- **Local persistence.** Drafts autosave to `localStorage`; reloading restores the draft. “New blank site” starts a fresh draft.
+- **Local persistence.** Drafts autosave to `localStorage`; reloading restores the project and returns to its Home page. “New blank site” starts a fresh draft. Existing single-page drafts from the earlier storage key are migrated into a one-page project on first load.
 
 ## Quick start
 
@@ -67,10 +69,10 @@ Ports 5433/6380/9000/9001 avoid conflicts with other local projects. The Compose
 
 ```text
 apps/
-  studio/        JavaScript + React SPA (Vite): editor shell, panels, inspector, history
+  studio/        JavaScript + React SPA (Vite): editor shell, page manager, template gallery, inspector, history
   sandbox/       JavaScript + React preview runtime loaded in a separate-origin iframe
 packages/
-  document/      TypeScript: node schema, defaults, theme tokens, commands, sanitizers, starter
+  document/      TypeScript: node schema, defaults, theme tokens, commands, project/pages, templates, sanitizers
   compiler/      TypeScript: theme/design-token resolution, deterministic CSS generation
   renderer/      TypeScript + React: shared UI renderer and pure static HTML serializer
 e2e/             Playwright tests for the editor
@@ -84,13 +86,18 @@ The app code in `apps/` is modern JavaScript/JSX. The backend-facing and shared 
 
 ### Document model
 
-A site document is a typed tree:
+A site is stored as a versioned project with an ordered list of pages:
 
 ```ts
-SiteDocument {
-  schemaVersion: 1
+SiteProject {
+  schemaVersion: 2
   id, name
   theme: { name, colors, fonts }
+  pages: SitePage[]         // at least one; the page at path "/" is home
+}
+
+SitePage {
+  id, name, path            // for example "Home" at "/" or "Blog" at "/blog"
   root: PageRootNode { id: 'root', type: 'page', children: Node[] }
 }
 
@@ -104,7 +111,13 @@ Node {
 }
 ```
 
-All edits go through pure commands in `packages/document/src/commands.ts` (`insert`, `move`, `remove`, `setProps`, `setStyle`, `setMotion`, `setPlacement`, `setTheme`, `rename`). Inserting a non-root block on the page root uses a `wrapSectionId` so it lands inside a new section. The Whiteboard history hook merges rapid input edits and collapses an entire resize gesture into one undo step.
+Page management lives in `packages/document/src/project.ts`: adding, renaming, path validation, duplication with fresh node IDs, deletion, internal-link remapping, and legacy migration. Path changes rewrite exact internal button links across every page (so a link to `/blog` follows the page to `/journal`), while external URLs, hashes, and mailto links stay untouched. Deleting a page turns incoming links into `#`.
+
+All node edits still go through pure commands in `packages/document/src/commands.ts` (`insert`, `move`, `remove`, `setProps`, `setStyle`, `setMotion`, `setPlacement`, `setTheme`, `rename`). Those commands operate on the single-page `SiteDocument` view produced by `toPageDocument(project, pageId)`, which is also exactly what the sandbox, renderer, and compiler consume. The Whiteboard history hook stores the whole project, so undo/redo spans element edits, page operations, and applying templates; rapid input edits and entire resize gestures collapse into single undo steps.
+
+Templates are pure builders in `packages/document/src/templates/` (`blog`, `shop`, `portfolio`, plus the neutral starter). Every template uses the neutral Mono palette and system fonts, with sample copy and the built-in neutral placeholder artwork. No template introduces literal custom colors.
+
+Storage uses the key `whiteboard:site:v2:cell`; a legacy `whiteboard:draft:v1:cell` single-page document is wrapped as the Home page on first load and removed after the migrated project is saved.
 
 ### Rendering and styling
 
@@ -114,6 +127,7 @@ One renderer and one style compiler serve the editor iframe, previews, and expor
 - A canvas is a CSS container (`container-type: inline-size`) with an aspect ratio. Its direct children are absolutely positioned using canvas-relative values.
 - At the configured stack breakpoint, a media query resets the canvas to a flex column, sets `--u: 1px`, and returns children to normal flow. Saved positions are untouched, so the composition returns at larger widths.
 - A canvas always takes the available width; inline-size containment otherwise leaves an auto-width flex child with zero intrinsic width.
+- Multi-column grids collapse to one column at mobile widths by default. Direct children of grids and rows keep intrinsic widths, so buttons and text do not stretch to fill a cell unless they are wrapped in a layout container.
 - Styles are validated and clamped before compilation. Colors accept only theme tokens or hex literals; invalid numbers are omitted; no user-authored CSS is accepted.
 - Animations only animate opacity and individual `translate`/`scale` properties, never layout. Keyframes are emitted only for presets that are actually used.
 
@@ -133,6 +147,8 @@ The preview iframe is reloaded only by Vite HMR; in production the nonce and ori
 ### Static export
 
 `packages/renderer/src/static-html.ts` mirrors the React renderer's markup as a pure string serializer. Using the pure serializer avoids importing a server renderer into the browser bundle and gives deterministic, plain HTML.
+
+“Export HTML” compiles the active page through the same single-page view. For the Home page the file is `<site>.html`; other pages are downloaded as `<site>-<page>.html`. Multi-page site bundles are not built yet, so links to other pages are not resolved inside a standalone single-page export.
 
 `compileStandaloneHtml` combines:
 
@@ -155,20 +171,21 @@ Parity between the React renderer and the static serializer is covered by tests 
 Not built yet (tracked for later phases):
 
 - TypeScript backend, Postgres-backed sites/workspaces, Redis caching, authentication, and server-side draft snapshots. Drafts currently live in one browser's `localStorage`.
-- Hosted publishing/runtime, custom domains, CDN purging, signed preview links, and export ZIPs. Current export is a single-page self-contained HTML file.
+- Hosted publishing/runtime, custom domains, CDN purging, signed preview links, and export ZIPs. Export is still single-page: the button downloads the active page only, so cross-page links are not bundled yet.
+- Page management is intentionally basic: the first page at `/` is always Home (there is no “set as home” or page-reorder control yet), no per-page SEO metadata, and internal-link remapping matches exact paths only (not links containing query strings or fragments).
 - Per-site Hosting/Monetization passes, Stripe Billing, entitlements, and grace/suspension flows.
-- Blog, forms, commerce, media uploads, and asset management.
+- Blog publishing, forms, working commerce, media uploads, and asset management. The Blog and E-commerce templates are static layout skeletons: sample articles are ordinary pages, and “Add to cart” buttons are placeholders until commerce is wired.
 - Responsive style authoring: Whiteboard currently authors one set of style values. Tablet/mobile previews exercise fluid CSS and automatic canvas stacking, but per-breakpoint style overrides and manual canvas positions are not editable yet.
 - Canvas details: z-order is layer order; there is no independent z control, auto-scroll while dragging, snapping guides, or keyboard resizing. Moving a node inside the same canvas preserves layer order; dropping a node from another parent appends it to the canvas layer list.
 - Fonts use system stacks only (no uploaded or curated webfonts yet).
-- Tutorial mode and first-use guidance, starter template library, and neutral default improvements are Phase 2 work. The current starter is a structural demonstration in the neutral Mono theme.
+- Tutorial mode and first-use guidance, richer starter layouts, and neutral default improvements are Phase 2 work. Templates remain structural skeletons in the neutral Mono theme, with placeholder artwork.
 - No multiplayer, comments, version history UI, custom code, or plugin SDK.
 
 Production hardening still to do: CSP headers and nonce/hash policy for served pages, server-side authorization and tenancy tests, upload re-encoding pipeline, webhook idempotency tests, rate limiting, observability, backups, and load/performance testing.
 
 ## Next phases
 
-1. **Authoring core:** responsive style overrides, stronger pointer/keyboard ergonomics, shared header/footer, page management, media library, server-backed autosave and revisions.
+1. **Authoring core:** responsive style overrides, stronger pointer/keyboard ergonomics, shared header/footer, page reordering/home selection, per-page SEO, media library, server-backed autosave and revisions.
 2. **TypeScript backend and persistence:** Fastify API, Drizzle/Postgres schema, object storage adapters, Redis caching, auth and workspace scoping.
 3. **Compile, publish, and export runtime:** worker pipeline, immutable artifacts, multi-page export bundles, hosted runtime, domains, cache invalidation, and rollback.
 4. **Billing and entitlements:** per-site Hosting and Monetization passes with server-side enforcement.
