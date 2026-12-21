@@ -189,7 +189,10 @@ test('applies theme palettes and fonts while keeping custom element colors', asy
   // Switch the site palette to Forest from the theme panel.
   await page.locator('.topbar-theme').click();
   await expect(page.locator('.inspector-title-copy h2')).toHaveText('Site theme');
-  await page.locator('.palette-card', { hasText: 'Forest' }).click();
+  await page
+    .locator('.palette-card')
+    .filter({ has: page.locator('.palette-name', { hasText: /^Forest$/ }) })
+    .click();
 
   let saved = await waitSaved(page);
   expect(saved.theme.name).toBe('Forest');

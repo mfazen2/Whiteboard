@@ -15,14 +15,65 @@ import {
 
 describe('theme palettes', () => {
   it('offers accessible contrast for core text and action pairs in every palette', () => {
-    expect(PALETTES.length).toBeGreaterThanOrEqual(6);
+    expect(PALETTES.length).toBe(12);
     expect(PALETTES[0]!.id).toBe('mono');
+    expect(new Set(PALETTES.map((palette) => palette.id)).size).toBe(PALETTES.length);
+    expect(new Set(PALETTES.map((palette) => palette.name)).size).toBe(PALETTES.length);
+    expect(PALETTES.map((palette) => palette.id)).toEqual([
+      'mono',
+      'slate',
+      'forest',
+      'clay',
+      'ocean',
+      'plum',
+      'sand',
+      'berry',
+      'citrus',
+      'lavender',
+      'graphite',
+      'midnight',
+    ]);
     for (const palette of PALETTES) {
+      expect(palette.description.length).toBeGreaterThan(8);
+      for (const [token, value] of Object.entries(palette.colors)) {
+        expect(normalizeHexColor(value), `${palette.name}.${token}`).toBeDefined();
+      }
       expect(contrastRatio(palette.colors.text, palette.colors.background)!).toBeGreaterThanOrEqual(7);
       expect(contrastRatio(palette.colors.mutedText, palette.colors.background)!).toBeGreaterThanOrEqual(4.5);
       expect(contrastRatio(palette.colors.primaryContrast, palette.colors.primary)!).toBeGreaterThanOrEqual(4.5);
       expect(contrastRatio(palette.colors.accentContrast, palette.colors.accent)!).toBeGreaterThanOrEqual(4.5);
     }
+  });
+
+  it('keeps Mono crisp and high-contrast while remaining neutral', () => {
+    const mono = PALETTES.find((palette) => palette.id === 'mono')!;
+    expect(mono.colors.background).toBe('#ffffff');
+    expect(contrastRatio(mono.colors.text, mono.colors.background)!).toBeGreaterThanOrEqual(19);
+    expect(contrastRatio(mono.colors.mutedText, mono.colors.background)!).toBeGreaterThanOrEqual(9);
+    expect(contrastRatio(mono.colors.accentContrast, mono.colors.accent)!).toBeGreaterThanOrEqual(12);
+    expect(contrastRatio(mono.colors.background, mono.colors.surface)!).toBeGreaterThan(1.15);
+    // The neutral palette stays greyscale: no hue channel dominates.
+    for (const value of Object.values(mono.colors)) {
+      const raw = value.slice(1);
+      expect(raw.slice(0, 2)).toBe(raw.slice(2, 4));
+      expect(raw.slice(2, 4)).toBe(raw.slice(4, 6));
+    }
+  });
+
+  it('includes both light and dark example palettes beyond the originals', () => {
+    const added = PALETTES.slice(6);
+    expect(added.map((palette) => palette.name)).toEqual([
+      'Sand',
+      'Berry',
+      'Citrus',
+      'Lavender',
+      'Graphite',
+      'Midnight',
+    ]);
+    expect(added.every((palette) => palette.description.length > 0)).toBe(true);
+    const midnight = PALETTES.find((palette) => palette.id === 'midnight')!;
+    expect(hexLuminance(midnight.colors.background)!).toBeLessThan(0.05);
+    expect(hexLuminance(midnight.colors.text)!).toBeGreaterThan(0.8);
   });
 
   it('creates a fresh theme copy from a palette without sharing token objects', () => {
