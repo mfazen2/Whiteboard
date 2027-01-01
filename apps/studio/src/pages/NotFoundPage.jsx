@@ -1,5 +1,5 @@
 import React from 'react';
-import { ArrowLeft, ArrowUpRight } from 'lucide-react';
+import { ArrowLeft } from 'lucide-react';
 import { PublicFooter, PublicLink, PublicNav, studioHrefFor } from './PublicChrome.jsx';
 
 export default function NotFoundPage({ collection, onNavigate }) {
@@ -21,7 +21,6 @@ export default function NotFoundPage({ collection, onNavigate }) {
           </PublicLink>
           <PublicLink href={studioHref} onNavigate={onNavigate} className="public-button public-button-secondary public-button-lg">
             Open studio
-            <ArrowUpRight size={16} strokeWidth={2} aria-hidden="true" />
           </PublicLink>
         </div>
       </main>

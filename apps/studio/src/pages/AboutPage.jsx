@@ -1,7 +1,6 @@
 import React from 'react';
 import {
   ArrowRight,
-  ArrowUpRight,
   Check,
   Download,
   Gauge,
@@ -49,7 +48,7 @@ const AVAILABLE_TODAY = [
   'Multi-page editor with flow layouts and free-canvas sections',
   '12 curated palettes, linked theme colors, and per-element overrides',
   'Entrance and hover motion with reduced-motion support',
-  'Neutral Starter, Blog, E-commerce, and Art Portfolio templates',
+  'Seven templates including Blog, E-commerce, Art portfolio, Creative studio, Café, and Personal',
   'A local profile and collection for all of your websites',
   'Single-page static HTML export from the editor or the CLI',
 ];
@@ -82,7 +81,6 @@ export default function AboutPage({ collection, onNavigate }) {
             <div className="about-hero-actions">
               <PublicLink href={studioHref} onNavigate={onNavigate} className="public-button public-button-primary public-button-lg">
                 Open studio
-                <ArrowUpRight size={17} strokeWidth={2} aria-hidden="true" />
               </PublicLink>
               <PublicLink href="/profile" onNavigate={onNavigate} className="public-button public-button-secondary public-button-lg">
                 View your profile
@@ -194,7 +192,6 @@ export default function AboutPage({ collection, onNavigate }) {
               <div className="home-cta-actions">
                 <PublicLink href={studioHref} onNavigate={onNavigate} className="public-button public-button-light public-button-lg">
                   Open studio
-                  <ArrowUpRight size={17} strokeWidth={2} aria-hidden="true" />
                 </PublicLink>
                 <PublicLink href="/" onNavigate={onNavigate} className="public-button public-button-ghost-light public-button-lg">
                   Back to home

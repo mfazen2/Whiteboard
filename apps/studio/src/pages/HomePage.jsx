@@ -1,11 +1,11 @@
 import React from 'react';
-import { ArrowRight, ArrowUpRight, Check, FileText } from 'lucide-react';
+import { ArrowRight, Check, FileText } from 'lucide-react';
 import { PALETTES, TEMPLATES } from '@whiteboard/document';
 import { getMostRecentSite } from '../siteStore.js';
 import TemplateWire from '../components/TemplateWire.jsx';
 import { PublicFooter, PublicLink, PublicNav, studioHrefFor } from './PublicChrome.jsx';
 
-const SHOWCASE_TEMPLATES = ['blog', 'shop', 'portfolio'];
+const SHOWCASE_TEMPLATES = ['blog', 'shop', 'portfolio', 'agency', 'cafe', 'personal'];
 
 export default function HomePage({ collection, onNavigate }) {
   const studioHref = studioHrefFor(collection);
@@ -33,7 +33,6 @@ export default function HomePage({ collection, onNavigate }) {
               <div className="home-hero-actions">
                 <PublicLink href={studioHref} onNavigate={onNavigate} className="public-button public-button-primary public-button-lg">
                   Open studio
-                  <ArrowUpRight size={17} strokeWidth={2} aria-hidden="true" />
                 </PublicLink>
                 <PublicLink href="/profile" onNavigate={onNavigate} className="public-button public-button-secondary public-button-lg">
                   See your websites
@@ -184,7 +183,7 @@ export default function HomePage({ collection, onNavigate }) {
           <div className="public-container">
             <div className="public-section-heading">
               <span className="public-eyebrow">Built with restraint</span>
-              <h2>Everything a small site needs. Nothing it does not.</h2>
+              <h2>Everything a small site needs. Nothing it doesn't.</h2>
               <p>
                 Whiteboard stays out of the way while you compose. The structure is simple, the controls are plain, and
                 the result is still entirely yours.
@@ -261,8 +260,8 @@ export default function HomePage({ collection, onNavigate }) {
                   <span className="home-card-kicker">Templates</span>
                   <h3>Templates that keep quiet.</h3>
                   <p>
-                    Start with a neutral structure for a journal, a small storefront, or an art portfolio. No loud
-                    visual identity is applied for you.
+                    Start with a neutral structure for a journal, storefront, art portfolio, studio, café, or personal
+                    site. No loud visual identity is applied for you.
                   </p>
                   <ul className="bento-template-list">
                     {showcaseTemplates.map((template) => (
@@ -288,7 +287,7 @@ export default function HomePage({ collection, onNavigate }) {
             <div className="public-section-heading public-section-heading-row">
               <div>
                 <span className="public-eyebrow">Start from a structure</span>
-                <h2>Three quiet templates, ready to make yours.</h2>
+                <h2>Six quiet templates, ready to make yours.</h2>
               </div>
               <PublicLink href="/profile" onNavigate={onNavigate} className="public-button public-button-secondary">
                 Use a template in your profile
@@ -325,7 +324,7 @@ export default function HomePage({ collection, onNavigate }) {
               <li>
                 <span className="home-step-number">01</span>
                 <h3>Pick a starting point</h3>
-                <p>Blank page, neutral starter, or a quiet template for a blog, storefront, or art portfolio.</p>
+                <p>Blank page, neutral starter, or a quiet template for a blog, storefront, portfolio, studio, café, or personal site.</p>
               </li>
               <li>
                 <span className="home-step-number">02</span>
@@ -352,7 +351,6 @@ export default function HomePage({ collection, onNavigate }) {
               <div className="home-cta-actions">
                 <PublicLink href={studioHref} onNavigate={onNavigate} className="public-button public-button-light public-button-lg">
                   Open studio
-                  <ArrowUpRight size={17} strokeWidth={2} aria-hidden="true" />
                 </PublicLink>
                 <PublicLink href="/profile" onNavigate={onNavigate} className="public-button public-button-ghost-light public-button-lg">
                   View profile

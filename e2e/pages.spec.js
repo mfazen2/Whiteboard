@@ -216,10 +216,18 @@ test('template gallery applies the blog, e-commerce, and art portfolio templates
   const frame = canvas(page);
   const switcher = page.locator('.page-switcher-select');
 
-  // Dialog opens, closes with Escape, and lists all four templates.
+  // Dialog opens, closes with Escape, and lists all seven templates.
   let dialog = await openTemplatesFromTopBar(page);
-  await expect(dialog.locator('.template-card')).toHaveCount(4);
-  await expect(dialog.locator('.template-card h3')).toHaveText(['Neutral starter', 'Blog', 'E-commerce', 'Art portfolio']);
+  await expect(dialog.locator('.template-card')).toHaveCount(7);
+  await expect(dialog.locator('.template-card h3')).toHaveText([
+    'Neutral starter',
+    'Blog',
+    'E-commerce',
+    'Art portfolio',
+    'Creative studio',
+    'Café',
+    'Personal',
+  ]);
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).toHaveCount(0);
 
@@ -320,6 +328,58 @@ test('template gallery applies the blog, e-commerce, and art portfolio templates
   await expect(frame.locator('h1')).toHaveText('Mara Ellis');
   await switcher.selectOption({ label: 'Contact' });
   await expect(frame.locator('h1')).toHaveText('Contact');
+});
+
+test('template gallery applies the creative studio, café, and personal templates', async ({ page }) => {
+  await openStudio(page);
+  const frame = canvas(page);
+  const switcher = page.locator('.page-switcher-select');
+
+  // Creative studio template.
+  let dialog = await openTemplatesFromTopBar(page);
+  await dialog.getByRole('button', { name: 'Use Creative studio template' }).click();
+  await expect(page.locator('.toast')).toContainText('Applied the Creative studio template');
+  await expect(frame.locator('h1')).toHaveText('Considered design for small teams with big ideas.');
+  await expect(switcher.locator('option')).toHaveText(['Home', 'Services', 'Work', 'About', 'Contact']);
+  let saved = await waitSaved(page);
+  expect(saved.name).toBe('Fieldwork Studio');
+  expect(saved.pages.map((item) => item.path)).toEqual(['/', '/services', '/work', '/about', '/contact']);
+  await switcher.selectOption({ label: 'Services' });
+  await expect(frame.locator('h1')).toHaveText('Services');
+  await switcher.selectOption({ label: 'Work' });
+  await expect(frame.locator('h1')).toHaveText('Selected work');
+  await switcher.selectOption({ label: 'Contact' });
+  await expect(frame.locator('h1')).toHaveText('Tell us what you are making.');
+
+  // Café template.
+  dialog = await openTemplatesFromTopBar(page);
+  await dialog.getByRole('button', { name: 'Use Café template' }).click();
+  await expect(page.locator('.toast')).toContainText('Applied the Café template');
+  await expect(frame.locator('h1')).toHaveText('Slow mornings, warm plates.');
+  await expect(switcher.locator('option')).toHaveText(['Home', 'Menu', 'Story', 'Visit']);
+  saved = await waitSaved(page);
+  expect(saved.name).toBe('Hearth & Crumb');
+  expect(saved.pages.map((item) => item.path)).toEqual(['/', '/menu', '/story', '/visit']);
+  await switcher.selectOption({ label: 'Menu' });
+  await expect(frame.locator('h1')).toHaveText('Menu');
+  await expect(frame.getByText('Country sourdough')).toBeVisible();
+  await switcher.selectOption({ label: 'Visit' });
+  await expect(frame.locator('h1')).toHaveText('Come by for a cup.');
+
+  // Personal template.
+  dialog = await openTemplatesFromTopBar(page);
+  await dialog.getByRole('button', { name: 'Use Personal template' }).click();
+  await expect(page.locator('.toast')).toContainText('Applied the Personal template');
+  await expect(frame.locator('h1')).toHaveText('Calm, useful tools for everyday work.');
+  await expect(switcher.locator('option')).toHaveText(['Home', 'Projects', 'About', 'Contact']);
+  saved = await waitSaved(page);
+  expect(saved.name).toBe('Alex Morgan');
+  expect(saved.pages.map((item) => item.path)).toEqual(['/', '/projects', '/about', '/contact']);
+  await switcher.selectOption({ label: 'Projects' });
+  await expect(frame.locator('h1')).toHaveText('Projects');
+  await expect(frame.getByText('Field Notebook')).toBeVisible();
+  await switcher.selectOption({ label: 'Contact' });
+  await expect(frame.locator('h1')).toHaveText('Say hello.');
 });
 
 test('migrates a legacy single-page draft into the home page of a project', async ({ page }) => {

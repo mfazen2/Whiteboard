@@ -76,7 +76,13 @@ test('home and about pages present Whiteboard and route into the profile and stu
     'rgb(255, 255, 255)',
   );
   await expect(page.locator('.public-nav-links .public-nav-link')).toHaveText(['Home', 'About', 'Profile']);
-  await expect(page.locator('.home-template-card')).toHaveCount(3);
+  await expect(page.locator('.home-hero-actions').getByRole('link', { name: 'Open studio', exact: true }).locator('svg')).toHaveCount(0);
+  await expect(page.locator('.public-nav-actions').getByRole('link', { name: 'Open studio', exact: true }).locator('svg')).toHaveCount(0);
+  await expect(page.locator('.home-templates-section h2')).toHaveText('Six quiet templates, ready to make yours.');
+  await expect(page.locator('.home-template-card')).toHaveCount(6);
+  await expect(page.locator('.home-bento-section .public-section-heading h2')).toHaveText(
+    "Everything a small site needs. Nothing it doesn't.",
+  );
   await expect(page.locator('.bento-palette-chip')).toHaveCount(12);
 
   // Home → About via the main navigation.
@@ -106,9 +112,11 @@ test('home and about pages present Whiteboard and route into the profile and stu
   await expect(canvas(page).locator('[data-node-id="sec_hero"]')).toBeVisible();
   await expect(page.locator('.site-name-input')).toHaveValue('Neutral starter');
 
-  // Studio brand button returns to the profile; browser Back returns to the studio.
-  await page.getByRole('button', { name: 'Your websites' }).click();
-  await expect(page).toHaveURL(/\/profile$/);
+  // The top-left Whiteboard icon always links home; browser Back returns to the studio.
+  await expect(page.getByRole('link', { name: 'Whiteboard home', exact: true }).first()).toBeVisible();
+  await page.locator('.topbar').getByRole('link', { name: 'Whiteboard home', exact: true }).click();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.locator('.home-hero h1')).toHaveText('A calmer way to build a website.');
   await page.goBack();
   await expect(page).toHaveURL(/\/studio\?site=site_starter$/);
   await expect(canvas(page).locator('[data-node-id="sec_hero"]')).toBeVisible();
@@ -163,13 +171,13 @@ test('profile edits, persists, and manages a collection of websites', async ({ p
   await page.getByRole('button', { name: 'New website' }).click();
   let dialog = page.getByRole('dialog', { name: 'Choose a starting point' });
   await expect(dialog).toBeVisible();
-  await expect(dialog.locator('.template-card')).toHaveCount(5);
+  await expect(dialog.locator('.template-card')).toHaveCount(8);
   await dialog.getByRole('button', { name: 'Create Blog' }).click();
   await expect(page).toHaveURL(/\/studio\?site=/);
   await expect(canvas(page).locator('h1')).toHaveText('Slow ideas, clearly told.');
   await expect(page.locator('.site-name-input')).toHaveValue('Field Notes');
 
-  await page.getByRole('button', { name: 'Your websites' }).click();
+  await page.goBack();
   await expect(page).toHaveURL(/\/profile$/);
   await expect(page.locator('.site-card')).toHaveCount(2);
   await expect(page.locator('.site-card h3')).toHaveText(['Field Notes', 'Neutral starter']);
@@ -188,7 +196,7 @@ test('profile edits, persists, and manages a collection of websites', async ({ p
   await expect(canvas(page).locator('h1')).toHaveText('Everyday goods, thoughtfully made.');
   await expect(page.locator('.site-name-input')).toHaveValue('Common Goods');
 
-  await page.getByRole('button', { name: 'Your websites' }).click();
+  await page.goBack();
   await expect(page.locator('.site-card')).toHaveCount(3);
   const siteNames = await page.locator('.site-card h3').allTextContents();
   expect(siteNames).toEqual(expect.arrayContaining(['Field Notes', 'Common Goods', 'Neutral starter']));
@@ -323,6 +331,9 @@ test('pages do not overflow horizontally at desktop, tablet, or mobile widths', 
     { id: 'blog', name: 'Blog', button: 'Use Blog template' },
     { id: 'shop', name: 'E-commerce', button: 'Use E-commerce template' },
     { id: 'portfolio', name: 'Art portfolio', button: 'Use Art portfolio template' },
+    { id: 'agency', name: 'Creative studio', button: 'Use Creative studio template' },
+    { id: 'cafe', name: 'Café', button: 'Use Café template' },
+    { id: 'personal', name: 'Personal', button: 'Use Personal template' },
   ];
   const devices = [
     { label: 'Desktop', width: 1280 },

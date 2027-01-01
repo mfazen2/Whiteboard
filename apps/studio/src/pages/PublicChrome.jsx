@@ -1,5 +1,4 @@
 import React from 'react';
-import { ArrowUpRight } from 'lucide-react';
 import { getMostRecentSite } from '../siteStore.js';
 
 const NAV_ITEMS = [
@@ -90,7 +89,6 @@ export function PublicNav({ active, collection, onNavigate }) {
           </PublicLink>
           <PublicLink href={studioHref} onNavigate={onNavigate} className="public-button public-button-primary public-button-sm">
             Open studio
-            <ArrowUpRight size={15} strokeWidth={2} aria-hidden="true" />
           </PublicLink>
         </div>
       </header>

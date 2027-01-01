@@ -4,12 +4,18 @@ import { createStarterDocument } from '../sample';
 import { createBlogTemplateProject } from './blog';
 import { createShopTemplateProject } from './shop';
 import { createArtPortfolioTemplateProject } from './portfolio';
+import { createAgencyTemplateProject } from './agency';
+import { createCafeTemplateProject } from './cafe';
+import { createPersonalTemplateProject } from './personal';
 
 export { createBlogTemplateProject } from './blog';
 export { createShopTemplateProject } from './shop';
 export { createArtPortfolioTemplateProject } from './portfolio';
+export { createAgencyTemplateProject } from './agency';
+export { createCafeTemplateProject } from './cafe';
+export { createPersonalTemplateProject } from './personal';
 
-export type TemplateId = 'neutral' | 'blog' | 'shop' | 'portfolio';
+export type TemplateId = 'neutral' | 'blog' | 'shop' | 'portfolio' | 'agency' | 'cafe' | 'personal';
 
 export interface TemplateDefinition {
   id: TemplateId;
@@ -78,6 +84,33 @@ export const TEMPLATES: TemplateDefinition[] = [
       'A four-page portfolio for visual artists. The home page opens with a freely positioned composition on a canvas, followed by selected works and an artist statement.',
     pageSummary: ['Home', 'Works', 'About', 'Contact'],
     create: createArtPortfolioTemplateProject,
+  },
+  {
+    id: 'agency',
+    name: 'Creative studio',
+    tagline: 'Home, services, selected work, studio story, and contact',
+    description:
+      'A five-page studio site with a clear service overview, a process section, project cards, a short studio story, and a simple contact page for project inquiries.',
+    pageSummary: ['Home', 'Services', 'Work', 'About', 'Contact'],
+    create: createAgencyTemplateProject,
+  },
+  {
+    id: 'cafe',
+    name: 'Café',
+    tagline: 'Home, menu, bakery story, and visit details',
+    description:
+      'A four-page neighborhood café site with a warm hero, counter highlights, a three-section menu, a story page, and practical hours and location details.',
+    pageSummary: ['Home', 'Menu', 'Story', 'Visit'],
+    create: createCafeTemplateProject,
+  },
+  {
+    id: 'personal',
+    name: 'Personal',
+    tagline: 'Home, projects, about, and contact for an independent maker',
+    description:
+      'A four-page personal site for a designer, writer, or consultant. It pairs a clear introduction with selected projects, a short biography, and a simple contact page.',
+    pageSummary: ['Home', 'Projects', 'About', 'Contact'],
+    create: createPersonalTemplateProject,
   },
 ];
 

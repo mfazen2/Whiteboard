@@ -3,8 +3,11 @@ import {
   HOME_PAGE_ID,
   SITE_SCHEMA_VERSION,
   TEMPLATES,
+  createAgencyTemplateProject,
   createArtPortfolioTemplateProject,
   createBlogTemplateProject,
+  createCafeTemplateProject,
+  createPersonalTemplateProject,
   createProjectFromTemplate,
   createShopTemplateProject,
   createStarterProject,
@@ -43,12 +46,31 @@ const projects: Array<[string, SiteProject]> = [
   ['blog', createBlogTemplateProject()],
   ['shop', createShopTemplateProject()],
   ['portfolio', createArtPortfolioTemplateProject()],
+  ['agency', createAgencyTemplateProject()],
+  ['cafe', createCafeTemplateProject()],
+  ['personal', createPersonalTemplateProject()],
 ];
 
 describe('template catalog', () => {
-  it('lists the neutral starter plus blog, e-commerce, and art portfolio templates', () => {
-    expect(TEMPLATES.map((template) => template.id)).toEqual(['neutral', 'blog', 'shop', 'portfolio']);
-    expect(TEMPLATES.map((template) => template.name)).toEqual(['Neutral starter', 'Blog', 'E-commerce', 'Art portfolio']);
+  it('lists the neutral starter and every page-based template', () => {
+    expect(TEMPLATES.map((template) => template.id)).toEqual([
+      'neutral',
+      'blog',
+      'shop',
+      'portfolio',
+      'agency',
+      'cafe',
+      'personal',
+    ]);
+    expect(TEMPLATES.map((template) => template.name)).toEqual([
+      'Neutral starter',
+      'Blog',
+      'E-commerce',
+      'Art portfolio',
+      'Creative studio',
+      'Café',
+      'Personal',
+    ]);
     for (const template of TEMPLATES) {
       expect(template.tagline.length).toBeGreaterThan(5);
       expect(template.description.length).toBeGreaterThan(20);
@@ -193,6 +215,74 @@ describe('template structure', () => {
     for (const artwork of portfolioImages) {
       expect(artwork.style.radius, `${artwork.id} should have square corners`).toBe(0);
     }
+  });
+
+  it('builds the five-page creative studio template with linked services and work', () => {
+    const project = createAgencyTemplateProject();
+    expect(project.name).toBe('Fieldwork Studio');
+    expect(project.pages.map((page) => [page.name, page.path])).toEqual([
+      ['Home', '/'],
+      ['Services', '/services'],
+      ['Work', '/work'],
+      ['About', '/about'],
+      ['Contact', '/contact'],
+    ]);
+    const homeNodes = collectNodes(project.pages[0]!.root);
+    expect(findNode(project.pages[0]!.root, 'ag_home_hero_title')?.props.text).toBe(
+      'Considered design for small teams with big ideas.',
+    );
+    expect(findButton(buttons(homeNodes), 'Start a project')?.props.href).toBe('/contact');
+    expect(findButton(buttons(homeNodes), 'See our work')?.props.href).toBe('/work');
+    const servicesNodes = collectNodes(getPage(project, 'page_agency_services').root);
+    expect(findNode(getPage(project, 'page_agency_services').root, 'ag_services_grid')?.children).toHaveLength(4);
+    expect(findButton(buttons(servicesNodes), 'Ask us')?.props.href).toBe('/contact');
+    const work = findNode(getPage(project, 'page_agency_work').root, 'ag_work_grid');
+    expect(work?.children).toHaveLength(4);
+    const contactButtons = buttons(collectNodes(getPage(project, 'page_agency_contact').root));
+    expect(findButton(contactButtons, 'Email the studio')?.props.href).toBe('mailto:hello@fieldworkstudio.example');
+  });
+
+  it('builds the four-page café template with menu sections and visit details', () => {
+    const project = createCafeTemplateProject();
+    expect(project.name).toBe('Hearth & Crumb');
+    expect(project.pages.map((page) => [page.name, page.path])).toEqual([
+      ['Home', '/'],
+      ['Menu', '/menu'],
+      ['Story', '/story'],
+      ['Visit', '/visit'],
+    ]);
+    const homeNodes = collectNodes(project.pages[0]!.root);
+    expect(findNode(project.pages[0]!.root, 'cf_home_hero_title')?.props.text).toBe('Slow mornings, warm plates.');
+    expect(findButton(buttons(homeNodes), 'View the menu')?.props.href).toBe('/menu');
+    expect(findButton(buttons(homeNodes), 'Find us')?.props.href).toBe('/visit');
+    const menuPage = getPage(project, 'page_cafe_menu');
+    expect(findNode(menuPage.root, 'cf_menu_morning_grid')?.children).toHaveLength(3);
+    expect(findNode(menuPage.root, 'cf_menu_midday_grid')?.children).toHaveLength(3);
+    expect(findNode(menuPage.root, 'cf_menu_drinks_grid')?.children).toHaveLength(3);
+    expect(findButton(buttons(collectNodes(menuPage.root)), 'Hours & location')?.props.href).toBe('/visit');
+    const visitButtons = buttons(collectNodes(getPage(project, 'page_cafe_visit').root));
+    expect(findButton(visitButtons, 'Email the café')?.props.href).toBe('mailto:hello@hearthandcrumb.example');
+  });
+
+  it('builds the four-page personal template with projects, about, and contact', () => {
+    const project = createPersonalTemplateProject();
+    expect(project.name).toBe('Alex Morgan');
+    expect(project.pages.map((page) => [page.name, page.path])).toEqual([
+      ['Home', '/'],
+      ['Projects', '/projects'],
+      ['About', '/about'],
+      ['Contact', '/contact'],
+    ]);
+    const homeNodes = collectNodes(project.pages[0]!.root);
+    expect(findNode(project.pages[0]!.root, 'ps_home_hero_title')?.props.text).toBe(
+      'Calm, useful tools for everyday work.',
+    );
+    expect(findButton(buttons(homeNodes), 'See selected projects')?.props.href).toBe('/projects');
+    expect(findButton(buttons(homeNodes), 'Get in touch')?.props.href).toBe('/contact');
+    expect(findNode(getPage(project, 'page_personal_projects').root, 'ps_projects_grid')?.children).toHaveLength(4);
+    expect(findNode(getPage(project, 'page_personal_about').root, 'ps_about_facts_grid')?.children).toHaveLength(3);
+    const contactButtons = buttons(collectNodes(getPage(project, 'page_personal_contact').root));
+    expect(findButton(contactButtons, 'Send an email')?.props.href).toBe('mailto:alex@alexmorgan.example');
   });
 });
 

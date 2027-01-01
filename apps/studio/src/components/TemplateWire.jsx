@@ -66,6 +66,62 @@ function TemplateWire({ id }) {
       </div>
     );
   }
+  if (id === 'agency') {
+    return (
+      <div className="wire wire-agency" aria-hidden="true">
+        <span className="wire-bar" />
+        <span className="wire-col wire-hero-copy">
+          <span className="wire-kicker" />
+          <span className="wire-title" />
+          <span className="wire-title wire-title-short" />
+          <span className="wire-line" />
+          <span className="wire-line wire-line-short" />
+          <span className="wire-button" />
+        </span>
+        <span className="wire-photo wire-hero-photo" />
+        <span className="wire-card wire-service-card wire-service-card-a" />
+        <span className="wire-card wire-service-card wire-service-card-b" />
+        <span className="wire-card wire-service-card wire-service-card-c" />
+      </div>
+    );
+  }
+  if (id === 'cafe') {
+    return (
+      <div className="wire wire-cafe" aria-hidden="true">
+        <span className="wire-bar" />
+        <span className="wire-col wire-cafe-copy">
+          <span className="wire-kicker" />
+          <span className="wire-title" />
+          <span className="wire-title wire-title-short" />
+          <span className="wire-line" />
+          <span className="wire-button" />
+        </span>
+        <span className="wire-photo wire-cafe-photo" />
+        <span className="wire-menu-row wire-menu-row-a" />
+        <span className="wire-menu-row wire-menu-row-b" />
+        <span className="wire-menu-row wire-menu-row-c" />
+      </div>
+    );
+  }
+  if (id === 'personal') {
+    return (
+      <div className="wire wire-personal" aria-hidden="true">
+        <span className="wire-bar" />
+        <span className="wire-photo wire-personal-photo" />
+        <span className="wire-col wire-personal-copy">
+          <span className="wire-kicker" />
+          <span className="wire-title" />
+          <span className="wire-title wire-title-short" />
+          <span className="wire-line" />
+          <span className="wire-line wire-line-short" />
+          <span className="wire-button" />
+        </span>
+        <span className="wire-card wire-personal-card-a" />
+        <span className="wire-card wire-personal-card-b" />
+        <span className="wire-card wire-personal-card-c" />
+      </div>
+    );
+  }
   return (
     <div className="wire wire-neutral" aria-hidden="true">
       <span className="wire-bar" />

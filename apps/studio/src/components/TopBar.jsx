@@ -43,7 +43,7 @@ export default function TopBar({
   themeActive,
   themeCanRestore,
   onTheme,
-  onProfile,
+  onHome,
   onExport,
   exporting,
   onReplay,
@@ -53,12 +53,17 @@ export default function TopBar({
   return (
     <header className="topbar">
       <div className="topbar-left">
-        <button
-          type="button"
+        <a
           className="brand-button"
-          title="Your websites · Profile"
-          aria-label="Your websites"
-          onClick={onProfile}
+          href="/"
+          title="Whiteboard home"
+          aria-label="Whiteboard home"
+          onClick={(event) => {
+            if (event.defaultPrevented) return;
+            if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
+            event.preventDefault();
+            onHome?.();
+          }}
         >
           <span className="brand-mark" aria-hidden="true">
             <span />
@@ -66,7 +71,7 @@ export default function TopBar({
             <span />
             <span />
           </span>
-        </button>
+        </a>
         <input
           className="site-name-input"
           type="text"

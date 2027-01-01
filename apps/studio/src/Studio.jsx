@@ -434,9 +434,9 @@ export default function Studio({ siteId, onNavigate }) {
     }
   }
 
-  function handleOpenProfile() {
+  function handleOpenHome() {
     saveSiteProject(siteIdRef.current, docRef.current);
-    onNavigate?.('/profile');
+    onNavigate?.('/');
   }
 
   function handleModeChange(nextMode) {
@@ -982,7 +982,7 @@ export default function Studio({ siteId, onNavigate }) {
         themeActive={selectedId === null}
         themeCanRestore={canRestoreLastSelected}
         onTheme={handleThemeToggle}
-        onProfile={handleOpenProfile}
+        onHome={handleOpenHome}
         onExport={handleExport}
         exporting={exporting}
         onReplay={() => postToSandbox('motion:replay', {})}
