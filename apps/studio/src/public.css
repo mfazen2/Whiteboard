@@ -15,7 +15,7 @@
   text-rendering: optimizeLegibility;
 }
 
-.public-page a {
+.public-page :where(a) {
   color: inherit;
   text-decoration: none;
 }

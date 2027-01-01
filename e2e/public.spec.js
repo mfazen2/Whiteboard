@@ -71,6 +71,10 @@ test('home and about pages present Whiteboard and route into the profile and stu
   await page.goto('/');
   await expect(page).toHaveTitle(/Whiteboard/);
   await expect(page.locator('.home-hero h1')).toHaveText('A calmer way to build a website.');
+  await expect(page.locator('.home-hero-actions').getByRole('link', { name: /Open studio/ })).toHaveCSS(
+    'color',
+    'rgb(255, 255, 255)',
+  );
   await expect(page.locator('.public-nav-links .public-nav-link')).toHaveText(['Home', 'About', 'Profile']);
   await expect(page.locator('.home-template-card')).toHaveCount(3);
   await expect(page.locator('.bento-palette-chip')).toHaveCount(12);
