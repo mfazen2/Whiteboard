@@ -2,8 +2,9 @@ import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 're
 import { SiteRenderer } from '@whiteboard/renderer';
 import { compileDocumentCss } from '@whiteboard/compiler';
 import { findNode, findParent, getNodeLabel } from '@whiteboard/document';
-import { canvasDims, clamp, isStackedCanvas, round1, snap } from './geometry';
+import { canvasDims, clamp, collectSubtreeIds, isStackedCanvas, round1 } from './geometry';
 import { hitNodeIdAt, resolveDrop } from './dropTargets';
+import { normalizeSnapSettings, snapResize } from './snapping';
 import './sandbox.css';
 
 const ALLOWED_STUDIO_ORIGINS = (import.meta.env.VITE_STUDIO_ORIGIN || 'http://127.0.0.1:5173,http://localhost:5173')
@@ -47,10 +48,9 @@ function computeGrab(doc, nodeId, clientX, clientY) {
   };
 }
 
-function computeResize(start, event) {
+function computeResize(start, event, doc, snapSettings) {
   const dx = (event.clientX - start.startClientX) * start.scaleX;
   const dy = (event.clientY - start.startClientY) * start.scaleY;
-  const maybeSnap = (value) => (event.shiftKey ? value : snap(value, 4));
   const { x, y, w, h } = start.placement;
   let nx = x;
   let ny = y;
@@ -60,29 +60,46 @@ function computeResize(start, event) {
 
   if (start.handle.includes('e')) {
     const maxW = Math.max(MIN_RESIZE_W, start.designWidth - x);
-    nw = clamp(maybeSnap(w + dx), MIN_RESIZE_W, maxW);
+    nw = clamp(w + dx, MIN_RESIZE_W, maxW);
   }
   if (start.handle.includes('w')) {
     const right = x + w;
     const maxX = Math.max(0, right - MIN_RESIZE_W);
-    nx = clamp(maybeSnap(x + dx), 0, maxX);
+    nx = clamp(x + dx, 0, maxX);
     nw = right - nx;
   }
   if (start.handle.includes('s')) {
     verticalChanged = true;
     const maxH = Math.max(MIN_RESIZE_H, start.designHeight - y);
-    nh = clamp(maybeSnap(h + dy), MIN_RESIZE_H, maxH);
+    nh = clamp(h + dy, MIN_RESIZE_H, maxH);
   }
   if (start.handle.includes('n')) {
     verticalChanged = true;
     const bottom = y + h;
-    ny = clamp(maybeSnap(y + dy), 0, Math.max(0, bottom - MIN_RESIZE_H));
+    ny = clamp(y + dy, 0, Math.max(0, bottom - MIN_RESIZE_H));
     nh = bottom - ny;
   }
 
-  const placement = { x: round1(nx), y: round1(ny), w: round1(nw) };
-  if (verticalChanged || start.hadH) placement.h = round1(nh);
-  return placement;
+  const basePlacement = { x: round1(nx), y: round1(ny), w: round1(nw), h: round1(nh) };
+  const canvasNode = doc ? findNode(doc.root, start.canvasId) : null;
+  const snapped = canvasNode
+    ? snapResize({
+        canvasNode,
+        excludeIds: start.excludeIds,
+        settings: snapSettings,
+        placement: basePlacement,
+        handle: start.handle,
+        shiftKey: event.shiftKey,
+        minW: MIN_RESIZE_W,
+        minH: MIN_RESIZE_H,
+        thresholdX: 8 * start.scaleX,
+        thresholdY: 8 * start.scaleY,
+      })
+    : { ...basePlacement, guides: [] };
+
+  const placement = { x: round1(snapped.x), y: round1(snapped.y), w: round1(snapped.w) };
+  if (verticalChanged || start.hadH) placement.h = round1(snapped.h);
+  return { placement, guides: snapped.guides ?? [] };
 }
 
 function App() {
@@ -92,6 +109,7 @@ function App() {
   const [hoverId, setHoverIdState] = useState(null);
   const [overlayRects, setOverlayRects] = useState({ selected: null, hover: null });
   const [indicator, setIndicatorState] = useState(null);
+  const [snapGuides, setSnapGuides] = useState([]);
 
   const docRef = useRef(null);
   const modeRef = useRef('edit');
@@ -107,6 +125,7 @@ function App() {
   const resizeRef = useRef(null);
   const paletteDragRef = useRef(null);
   const gestureCounterRef = useRef(0);
+  const snapSettingsRef = useRef(normalizeSnapSettings(null));
   const ioRef = useRef(null);
   const messageHandlerRef = useRef(null);
   const initHandlerRef = useRef(null);
@@ -149,6 +168,7 @@ function App() {
 
   function clearTransient() {
     setIndicator(null);
+    setSnapGuides([]);
     dragRef.current = null;
     resizeRef.current = null;
     paletteDragRef.current = null;
@@ -264,6 +284,7 @@ function App() {
     if (!nonceRef.current) return;
     initializedRef.current = true;
     clearTransient();
+    snapSettingsRef.current = normalizeSnapSettings(data.snapSettings);
     docRef.current = data.doc;
     setDocState(data.doc);
     const nextMode = data.mode === 'preview' ? 'preview' : 'edit';
@@ -310,16 +331,30 @@ function App() {
         playMotion();
         break;
       }
+      case 'snap:settings': {
+        snapSettingsRef.current = normalizeSnapSettings(data.settings);
+        break;
+      }
       case 'palette:drag': {
         if (modeRef.current !== 'edit' || !data.active || !data.nodeType || !data.point) {
           paletteDragRef.current = null;
           setIndicator(null);
+          setSnapGuides([]);
           return;
         }
         if (!docRef.current) return;
-        const result = resolveDrop(docRef.current, data.point, { insertType: data.nodeType });
-        paletteDragRef.current = { nodeType: data.nodeType, point: data.point };
+        const result = resolveDrop(docRef.current, data.point, {
+          insertType: data.nodeType,
+          shiftKey: Boolean(data.shiftKey),
+          snapSettings: snapSettingsRef.current,
+        });
+        paletteDragRef.current = {
+          nodeType: data.nodeType,
+          point: data.point,
+          shiftKey: Boolean(data.shiftKey),
+        };
         setIndicator(result?.indicator ?? null);
+        setSnapGuides(result?.guides ?? []);
         break;
       }
       case 'palette:drop': {
@@ -327,12 +362,18 @@ function App() {
         if (!active || modeRef.current !== 'edit' || !docRef.current) {
           paletteDragRef.current = null;
           setIndicator(null);
+          setSnapGuides([]);
           post('drop:cancelled');
           return;
         }
-        const result = resolveDrop(docRef.current, active.point, { insertType: active.nodeType });
+        const result = resolveDrop(docRef.current, active.point, {
+          insertType: active.nodeType,
+          shiftKey: active.shiftKey,
+          snapSettings: snapSettingsRef.current,
+        });
         paletteDragRef.current = null;
         setIndicator(null);
+        setSnapGuides([]);
         if (result) post('drop:insert', { nodeType: active.nodeType, target: result.target });
         else post('drop:cancelled');
         break;
@@ -340,6 +381,7 @@ function App() {
       case 'palette:cancel': {
         paletteDragRef.current = null;
         setIndicator(null);
+        setSnapGuides([]);
         break;
       }
       default:
@@ -500,6 +542,8 @@ function App() {
 
     resizeRef.current = {
       nodeId: id,
+      canvasId: parent.id,
+      excludeIds: new Set(collectSubtreeIds(node)),
       handle,
       pointerId: event.pointerId,
       placement: { x: placement?.x ?? 0, y: placement?.y ?? 0, w, h },
@@ -520,6 +564,7 @@ function App() {
     dragRef.current = null;
     setHover(null);
     setIndicator(null);
+    setSnapGuides([]);
   }
 
   function onPointerDown(event) {
@@ -530,6 +575,7 @@ function App() {
     const nodeEl = event.target.closest?.('[data-node-id]');
     if (!nodeEl || !wrapperRef.current?.contains(nodeEl)) {
       setSelection(null, true);
+      setSnapGuides([]);
       return;
     }
     const id = nodeEl.getAttribute('data-node-id');
@@ -538,6 +584,7 @@ function App() {
     event.preventDefault();
     setSelection(id, true);
     setIndicator(null);
+    setSnapGuides([]);
     dragRef.current = {
       nodeId: id,
       pointerId: event.pointerId,
@@ -556,7 +603,8 @@ function App() {
   function onPointerMove(event) {
     if (resizeRef.current) {
       const start = resizeRef.current;
-      const placement = computeResize(start, event);
+      const { placement, guides } = computeResize(start, event, docRef.current, snapSettingsRef.current);
+      setSnapGuides(guides);
       post('placement:update', { nodeId: start.nodeId, placement, gestureId: start.gestureId });
       return;
     }
@@ -572,10 +620,16 @@ function App() {
       const result = resolveDrop(
         docRef.current,
         { x: event.clientX, y: event.clientY },
-        { sourceId: drag.nodeId, grab: drag.grab, shiftKey: event.shiftKey },
+        {
+          sourceId: drag.nodeId,
+          grab: drag.grab,
+          shiftKey: event.shiftKey,
+          snapSettings: snapSettingsRef.current,
+        },
       );
       drag.result = result;
       setIndicator(result?.indicator ?? null);
+      setSnapGuides(result?.guides ?? []);
       return;
     }
 
@@ -591,6 +645,7 @@ function App() {
       resizeRef.current = null;
       releasePointer(start.pointerId);
       setHover(null);
+      setSnapGuides([]);
       return;
     }
 
@@ -599,12 +654,18 @@ function App() {
     dragRef.current = null;
     releasePointer(drag.pointerId);
     setIndicator(null);
+    setSnapGuides([]);
 
     if (!cancelled && drag.active) {
       const result = resolveDrop(
         docRef.current,
         { x: event.clientX, y: event.clientY },
-        { sourceId: drag.nodeId, grab: drag.grab, shiftKey: event.shiftKey },
+        {
+          sourceId: drag.nodeId,
+          grab: drag.grab,
+          shiftKey: event.shiftKey,
+          snapSettings: snapSettingsRef.current,
+        },
       );
       setHover(null);
       if (result) post('node:drop', { nodeId: drag.nodeId, target: result.target });
@@ -624,10 +685,12 @@ function App() {
     if (resizeRef.current) {
       resizeRef.current = null;
       setHover(null);
+      setSnapGuides([]);
     }
     if (dragRef.current) {
       dragRef.current = null;
       setIndicator(null);
+      setSnapGuides([]);
       setHover(null);
     }
   }
@@ -700,6 +763,22 @@ function App() {
           {hover && !indicator ? (
             <div className="ov-hover" style={{ left: hover.x, top: hover.y, width: hover.w, height: hover.h }} />
           ) : null}
+
+          {snapGuides.map((guide, index) =>
+            guide.orientation === 'v' ? (
+              <div
+                key={`v-${index}`}
+                className="ov-guide ov-guide-v"
+                style={{ left: guide.position, top: guide.start, height: Math.max(0, guide.end - guide.start) }}
+              />
+            ) : (
+              <div
+                key={`h-${index}`}
+                className="ov-guide ov-guide-h"
+                style={{ top: guide.position, left: guide.start, width: Math.max(0, guide.end - guide.start) }}
+              />
+            ),
+          )}
 
           {indicator ? <Indicator indicator={indicator} /> : null}
         </div>

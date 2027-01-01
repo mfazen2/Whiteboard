@@ -112,8 +112,8 @@ describe('compileDocumentCss for the neutral starter', () => {
     const buttonStart = css.indexOf('.site-root .sb-btn_card{');
     const buttonRule = css.slice(buttonStart, css.indexOf('}', buttonStart));
     expect(buttonRule).toContain('min-width:0;justify-self:start');
-    expect(css).toContain('@media (max-width: 767.98px){\n.site-root .sb-grd_cards{grid-template-columns:1fr}\n}');
-    expect(css).not.toContain('.site-root .sb-grd_single{grid-template-columns:1fr}');
+    expect(css).toContain('@media (max-width: 767.98px){\n.site-root .sb-grd_cards{grid-template-columns:minmax(0,1fr)}\n}');
+    expect(css).not.toContain('.site-root .sb-grd_single{grid-template-columns:minmax(0,1fr)}');
   });
 });
 

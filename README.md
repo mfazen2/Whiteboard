@@ -4,22 +4,23 @@
 
 Repository: <https://github.com/mfazen2/Whiteboard>
 
-**Current status: Phase 0 — editor and compiler spike.** The editor is a working local-first prototype (drafts live in `localStorage`; accounts, backend persistence, hosting, billing, blog, and commerce are not wired yet). The shared document model, CSS compiler, static HTML export, and Docker development services are in place.
+**Current status: Phase 0 — local-first prototype.** The app includes public Home, About, and Profile pages, a local website collection, and the visual editor. Websites, profile details, and snap preferences live only in this browser's `localStorage`; accounts, backend persistence, hosted publishing, billing, blog, and commerce are not wired yet. The shared document model, CSS compiler, static HTML export, and Docker development services are in place.
 
 ## What works now
 
-- **Hybrid layout.** Sections, stacks, rows, and grids use normal flow layout. A **Free canvas** lets you place elements at exact coordinates; it scales cleanly with its container and stacks into a single column on smaller screens.
+- **Public pages and website collection.** `/` is a marketing Home page, `/about` explains the product, and `/profile` shows an editable local profile plus the collection of websites in this browser. From Profile you can create a site from a template or blank, open a site in the studio, duplicate it with fresh IDs, or delete it (the last site is kept). The editor lives at `/studio?site=<siteId>`. Unknown paths show a useful not-found page.
+- **Hybrid layout.** Sections, stacks, rows, and grids use normal flow layout. A **Free canvas** lets you place elements at exact coordinates; it scales cleanly with its container and stacks into a single column on smaller screens without horizontal overflow at desktop, tablet, or mobile widths.
 - **Drag and drop.** Drag blocks from the Add panel into the page or onto a canvas. A blueprint line, ghost rectangle, or container highlight previews the exact target. Clicking a block adds it to the current selection; blocks added to an empty page root are wrapped in a section automatically.
-- **Canvas manipulation.** Drag free elements to reposition them, resize them with eight handles, and use the Layers panel to reorder, indent, outdent, duplicate, or delete. Position changes inside a canvas preserve layer/reading order.
+- **Canvas manipulation and snapping.** Drag free elements to reposition them, resize them with eight handles, and use the Layers panel to reorder, indent, outdent, duplicate, or delete. Position changes inside a canvas preserve layer/reading order. A **Snap** popover above the canvas toggles canvas-edge/center alignment, alignment to other elements, and an optional 4/8/16px grid; alignment guides appear while dragging or resizing, and snapped moves settle with a quick (140ms) transition. Hold **Shift** while dragging, resizing, or dropping a block to move freely without snapping.
 - **Layers.** The tree is keyboard accessible; toolbar buttons mirror the layer operations. Layer order controls reading order, including how a canvas stacks.
-- **Multiple pages.** The Home page lives at `/`; add, rename, switch, duplicate, and delete pages from the Pages tab or switch quickly in the top bar. Each other page has its own editable path. Changing a page's path automatically updates internal buttons that link to it, and buttons can be pointed at a page from the Inspector.
-- **Templates.** The Templates gallery offers a Neutral starter plus Blog, E-commerce, and Art portfolio skeletons. Applying a template is undoable and packs multiple linked pages, sample copy, and layouts — all in the neutral Mono theme so no visual identity is forced on the user.
-- **Themes.** Twelve curated palettes — from the crisp, high-contrast Mono default to the dark Midnight palette and warm or cool examples like Sand, Berry, Citrus, Lavender, Graphite, Forest, Clay, Ocean, and Plum — plus font pairings, per-role color editing, and contrast warnings. Element styles can follow theme tokens or use custom literal colors; custom colors survive palette changes.
+- **Multiple pages.** The site's Home page lives at `/`; add, rename, switch, duplicate, and delete pages from the Pages tab or switch quickly in the top bar. Each other page has its own editable path. Changing a page's path automatically updates internal buttons that link to it, and buttons can be pointed at a page from the Inspector.
+- **Templates.** The Templates gallery offers a Neutral starter plus Blog, E-commerce, and Art portfolio skeletons. Applying a template is undoable and packs multiple linked pages, sample copy, and layouts — all in the neutral Mono theme so no visual identity is forced on the user. New websites created from Profile start from the same templates.
+- **Themes.** Twelve curated palettes — from the crisp, high-contrast Mono default to the dark Midnight palette and warm or cool examples like Sand, Berry, Citrus, Lavender, Graphite, Forest, Clay, Ocean, and Plum — plus font pairings, per-role color editing, and contrast warnings. Element styles can follow theme tokens or use custom literal colors; custom colors survive palette changes. Clicking Theme with an element selected opens site theme settings; clicking it again returns to the last selected element and its canvas selection.
 - **Animations.** Entrance presets (fade, rise, slide from left/right, zoom) with load or scroll triggers, duration, delay, easing, and travel distance, plus hover lift/zoom. Motion respects `prefers-reduced-motion` and fails visible when JavaScript is unavailable.
 - **Preview.** Edit and Preview modes, a replay control, desktop/tablet/mobile widths, and scaled canvas rendering. Preview uses a real fixed-height viewport inside the iframe so scroll-triggered motion behaves like a published page.
 - **Undo/redo and shortcuts.** Buttons and keyboard shortcuts for undo, redo, duplicate, delete, deselect, and exit-preview. Shortcuts work whether focus is in the Whiteboard shell or the canvas iframe.
 - **Static export.** “Export HTML” downloads a self-contained page (plain HTML, compiled CSS, a tiny motion script, no editor or framework runtime). `pnpm export:demo` produces the same output from the CLI.
-- **Local persistence.** Drafts autosave to `localStorage`; reloading restores the project and returns to its Home page. “New blank site” starts a fresh draft. Existing single-page drafts from the earlier storage key are migrated into a one-page project on first load.
+- **Local persistence.** Websites and profile details autosave to `localStorage`; reloading restores the collection and the studio returns to the active site's Home page. “New blank site” resets the current site to a blank project. Previous single-site drafts and schema-1 documents are migrated into the collection and their old keys are removed on first load. Snap preferences are saved separately under `whiteboard:snap:v1`.
 
 ## Quick start
 
@@ -34,7 +35,7 @@ pnpm install
 pnpm dev
 ```
 
-Open **http://127.0.0.1:5173**. The canvas sandbox is served separately at **http://127.0.0.1:5174** and is loaded inside the editor iframe. Use `127.0.0.1` consistently; the sandbox verifies its parent origin.
+Open **http://127.0.0.1:5173**. Routes are `/` (Home), `/about`, `/profile`, and `/studio?site=<siteId>` (editor). The canvas sandbox is served separately at **http://127.0.0.1:5174** and is loaded inside the editor iframe. Use `127.0.0.1` consistently; the sandbox verifies its parent origin.
 
 Useful commands:
 
@@ -117,7 +118,22 @@ All node edits still go through pure commands in `packages/document/src/commands
 
 Templates are pure builders in `packages/document/src/templates/` (`blog`, `shop`, `portfolio`, plus the neutral starter). Every template uses the neutral Mono palette and system fonts, with sample copy and the built-in neutral placeholder artwork. No template introduces literal custom colors.
 
-Storage uses the key `whiteboard:site:v2:cell`; a legacy `whiteboard:draft:v1:cell` single-page document is wrapped as the Home page on first load and removed after the migrated project is saved.
+The browser-local collection uses the key `whiteboard:sites:v1:cell`:
+
+```ts
+Collection {
+  version: 1
+  profile: { name, handle, bio, location }
+  sites: SiteRecord[]        // at least one; each owns its project id
+}
+
+SiteRecord {
+  id, name, createdAt, updatedAt
+  project: SiteProject       // project.id matches the record id
+}
+```
+
+On first load, a previous single-site project at `whiteboard:site:v2:cell` is wrapped into a collection; if that key is absent, a schema-1 single-page document at `whiteboard:draft:v1:cell` is migrated into a one-page project and wrapped instead. The old keys are removed. Profile and collection data remain local-only until accounts and backend persistence exist.
 
 ### Rendering and styling
 
@@ -127,7 +143,9 @@ One renderer and one style compiler serve the editor iframe, previews, and expor
 - A canvas is a CSS container (`container-type: inline-size`) with an aspect ratio. Its direct children are absolutely positioned using canvas-relative values.
 - At the configured stack breakpoint, a media query resets the canvas to a flex column, sets `--u: 1px`, and returns children to normal flow. Saved positions are untouched, so the composition returns at larger widths.
 - A canvas always takes the available width; inline-size containment otherwise leaves an auto-width flex child with zero intrinsic width.
-- Multi-column grids collapse to one column at mobile widths by default. Direct children of grids and rows keep intrinsic widths, so buttons and text do not stretch to fill a cell unless they are wrapped in a layout container.
+- Multi-column grids collapse to one `minmax(0, 1fr)` column at mobile widths by default. Direct children of grids and rows keep intrinsic widths, so buttons and text do not stretch to fill a cell unless they are wrapped in a layout container.
+- Overflow is clipped at the page root/body and stacked canvases, and canvas children are capped to their container, so long labels, wide images, and free positions do not create horizontal page scroll at desktop, tablet, or mobile widths.
+- Canvas snapping exists only in the editor sandbox: pointer drags and resizes compute alignment guides against the canvas and sibling elements, optionally fall back to a 4/8/16px grid, and are bypassed while Shift is held. Guide geometry is passed to the overlay as viewport pixels; the sandbox owns the quick 140ms placement transition.
 - Styles are validated and clamped before compilation. Colors accept only theme tokens or hex literals; invalid numbers are omitted; no user-authored CSS is accepted.
 - Animations only animate opacity and individual `translate`/`scale` properties, never layout. Keyframes are emitted only for presets that are actually used.
 
@@ -170,13 +188,13 @@ Parity between the React renderer and the static serializer is covered by tests 
 
 Not built yet (tracked for later phases):
 
-- TypeScript backend, Postgres-backed sites/workspaces, Redis caching, authentication, and server-side draft snapshots. Drafts currently live in one browser's `localStorage`.
+- TypeScript backend, Postgres-backed sites/workspaces, Redis caching, authentication, and server-side draft snapshots. The Profile page, websites, and drafts currently live in one browser's `localStorage`; there is no sign-in, multi-device sync, or published profile URL yet.
 - Hosted publishing/runtime, custom domains, CDN purging, signed preview links, and export ZIPs. Export is still single-page: the button downloads the active page only, so cross-page links are not bundled yet.
 - Page management is intentionally basic: the first page at `/` is always Home (there is no “set as home” or page-reorder control yet), no per-page SEO metadata, and internal-link remapping matches exact paths only (not links containing query strings or fragments).
 - Per-site Hosting/Monetization passes, Stripe Billing, entitlements, and grace/suspension flows.
 - Blog publishing, forms, working commerce, media uploads, and asset management. The Blog and E-commerce templates are static layout skeletons: sample articles are ordinary pages, and “Add to cart” buttons are placeholders until commerce is wired.
 - Responsive style authoring: Whiteboard currently authors one set of style values. Tablet/mobile previews exercise fluid CSS and automatic canvas stacking, but per-breakpoint style overrides and manual canvas positions are not editable yet.
-- Canvas details: z-order is layer order; there is no independent z control, auto-scroll while dragging, snapping guides, or keyboard resizing. Moving a node inside the same canvas preserves layer order; dropping a node from another parent appends it to the canvas layer list.
+- Canvas details: z-order is layer order; there is no independent z control, auto-scroll while dragging, or keyboard resizing. Moving a node inside the same canvas preserves layer order; dropping a node from another parent appends it to the canvas layer list.
 - Fonts use system stacks only (no uploaded or curated webfonts yet).
 - Tutorial mode and first-use guidance, richer starter layouts, and neutral default improvements are Phase 2 work. Templates remain structural skeletons in the neutral Mono theme, with placeholder artwork.
 - No multiplayer, comments, version history UI, custom code, or plugin SDK.

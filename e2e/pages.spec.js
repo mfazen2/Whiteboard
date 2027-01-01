@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 
-const STORAGE_KEY = 'whiteboard:site:v2:cell';
+const STORAGE_KEY = 'whiteboard:sites:v1:cell';
 const LEGACY_STORAGE_KEY = 'whiteboard:draft:v1:cell';
 
 function canvas(page) {
@@ -8,14 +8,20 @@ function canvas(page) {
 }
 
 async function openStudio(page) {
-  await page.goto('/');
+  await page.goto('/studio');
   await expect(canvas(page).locator('[data-node-id="sec_hero"]')).toBeVisible();
   await expect(page.locator('.inspector-title-copy h2')).toHaveText('Site theme');
 }
 
 async function waitSaved(page) {
   await page.waitForTimeout(500);
-  return page.evaluate((key) => JSON.parse(window.localStorage.getItem(key) || 'null'), STORAGE_KEY);
+  return page.evaluate((key) => {
+    const raw = window.localStorage.getItem(key);
+    if (!raw) return null;
+    const collection = JSON.parse(raw);
+    const sorted = [...collection.sites].sort((a, b) => b.updatedAt - a.updatedAt);
+    return sorted[0]?.project ?? null;
+  }, STORAGE_KEY);
 }
 
 function pageByPath(saved, path) {
@@ -366,7 +372,7 @@ test('migrates a legacy single-page draft into the home page of a project', asyn
     },
     { legacyKey: LEGACY_STORAGE_KEY, legacyValue: legacy },
   );
-  await page.goto('/');
+  await page.goto('/studio');
   const frame = canvas(page);
   await expect(frame.locator('[data-node-id="hdg_legacy"]')).toContainText('A legacy headline');
   await expect(page.locator('.page-switcher-select option')).toHaveText(['Home']);
@@ -420,6 +426,6 @@ test('creates a blank multi-page-ready site and restores pages after reload', as
 
   await page.locator('.page-switcher-select').selectOption({ label: 'Studio' });
   await expect(canvas(page).locator('.sb-empty-page')).toBeVisible();
-  saved = await page.evaluate((key) => JSON.parse(window.localStorage.getItem(key) || 'null'), STORAGE_KEY);
+  saved = await waitSaved(page);
   expect(saved.pages[1].path).toBe('/studio');
 });

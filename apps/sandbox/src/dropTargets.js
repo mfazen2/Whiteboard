@@ -16,8 +16,8 @@ import {
   collectSubtreeIds,
   isStackedCanvas,
   round1,
-  snap,
 } from './geometry';
+import { normalizeSnapSettings, snapMove } from './snapping';
 
 function nodeElement(id) {
   return document.querySelector(`[data-node-id="${id}"]`);
@@ -144,7 +144,8 @@ function boxIndicator(rect, label, kind = 'box') {
  * dragged node has been removed.
  */
 export function resolveDrop(doc, point, options = {}) {
-  const { sourceId = null, insertType = null, grab = null, shiftKey = false } = options;
+  const { sourceId = null, insertType = null, grab = null, shiftKey = false, snapSettings = null } = options;
+  const snapping = normalizeSnapSettings(snapSettings);
   const source = sourceId ? findNode(doc.root, sourceId) : null;
   const movingType = insertType ?? source?.type;
   if (!movingType) return null;
@@ -215,18 +216,26 @@ export function resolveDrop(doc, point, options = {}) {
 
     const pointerDesignX = (point.x - canvasRect.x) * scaleX;
     const pointerDesignY = (point.y - canvasRect.y) * scaleY;
-    const step = shiftKey ? 1 : 4;
 
     const maxX = Math.max(0, dims.width - widthDesign);
-    let x = clamp(pointerDesignX - offsetX, 0, maxX);
-    x = clamp(snap(x, step), 0, maxX);
-
     const maxY = Math.max(0, dims.height - heightEstimate);
-    let y = clamp(pointerDesignY - offsetY, 0, maxY);
-    y = clamp(snap(y, step), 0, maxY);
+    const rawX = clamp(pointerDesignX - offsetX, 0, maxX);
+    const rawY = clamp(pointerDesignY - offsetY, 0, maxY);
+    const snapped = snapMove({
+      canvasNode: candidate,
+      excludeIds: excluded,
+      settings: snapping,
+      x: rawX,
+      y: rawY,
+      w: widthDesign,
+      h: heightEstimate,
+      shiftKey,
+      thresholdX: 8 * scaleX,
+      thresholdY: 8 * scaleY,
+    });
 
-    x = round1(x);
-    y = round1(y);
+    const x = round1(clamp(snapped.x, 0, maxX));
+    const y = round1(clamp(snapped.y, 0, maxY));
     widthDesign = round1(widthDesign);
 
     const placement = { x, y, w: widthDesign };
@@ -255,6 +264,7 @@ export function resolveDrop(doc, point, options = {}) {
         h: Math.max(8, visibleHeight * scaleY),
         label,
       },
+      guides: snapped.guides,
     };
   }
 

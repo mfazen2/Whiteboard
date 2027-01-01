@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import fs from 'node:fs';
 
-const STORAGE_KEY = 'whiteboard:site:v2:cell';
+const STORAGE_KEY = 'whiteboard:sites:v1:cell';
 
 function findSavedNode(node, id) {
   if (!node) return null;
@@ -18,14 +18,20 @@ function canvas(page) {
 }
 
 async function openStudio(page) {
-  await page.goto('/');
+  await page.goto('/studio');
   await expect(canvas(page).locator('[data-node-id="sec_hero"]')).toBeVisible();
   await expect(page.locator('.inspector-title-copy h2')).toHaveText('Site theme');
 }
 
 async function waitSaved(page) {
   await page.waitForTimeout(500);
-  return page.evaluate((key) => JSON.parse(window.localStorage.getItem(key) || 'null'), STORAGE_KEY);
+  return page.evaluate((key) => {
+    const raw = window.localStorage.getItem(key);
+    if (!raw) return null;
+    const collection = JSON.parse(raw);
+    const sorted = [...collection.sites].sort((a, b) => b.updatedAt - a.updatedAt);
+    return sorted[0]?.project ?? null;
+  }, STORAGE_KEY);
 }
 
 function homeRoot(saved) {
@@ -392,6 +398,6 @@ test('starts from a blank site and restores the local draft after reload', async
   await expect(canvas(page).locator('h2')).toHaveText('A clear headline');
   await expect(canvas(page).locator('[data-node-id="sec_hero"]')).toHaveCount(0);
   await expect(page.locator('.inspector-title-copy h2')).toHaveText('Site theme');
-  saved = await page.evaluate((key) => JSON.parse(window.localStorage.getItem(key) || 'null'), STORAGE_KEY);
+  saved = await waitSaved(page);
   expect(homeRoot(saved).children[0].children[0].props.text).toBe('A clear headline');
 });

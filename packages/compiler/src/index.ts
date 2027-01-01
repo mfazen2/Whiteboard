@@ -319,14 +319,15 @@ function motionCss(doc: SiteDocument): string {
 function baseCss(): string {
   return `
 *,*::before,*::after{box-sizing:border-box}
-html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
-body{margin:0}
-.site-root{--u:1px;background:var(--color-background);color:var(--color-text);font-family:var(--font-body);font-size:16px;line-height:1.5;min-height:100vh;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%;overflow-x:clip}
+body{margin:0;overflow-x:clip}
+.site-root{--u:1px;max-width:100%;overflow-x:clip;background:var(--color-background);color:var(--color-text);font-family:var(--font-body);font-size:16px;line-height:1.5;min-height:100vh;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+.site-root [data-node-id]{max-width:100%;min-width:0}
 .site-root h1,.site-root h2,.site-root h3,.site-root h4,.site-root p{margin:0;font:inherit;color:inherit;overflow-wrap:anywhere}
 .site-root p{white-space:pre-wrap}
 .site-root img{display:block;max-width:100%}
 .site-root a{color:inherit}
-.site-root .sb-link{display:flex;align-items:center;justify-content:center;width:100%;height:100%;color:inherit;text-decoration:none;font:inherit;line-height:inherit;cursor:pointer}
+.site-root .sb-link{display:flex;align-items:center;justify-content:center;width:100%;height:100%;color:inherit;text-decoration:none;font:inherit;line-height:inherit;overflow-wrap:anywhere;text-align:center;cursor:pointer}
 .site-root .sb-link:focus-visible{outline:2px solid var(--color-primary);outline-offset:3px}
 .site-root .sb-img{display:block;width:100%;height:100%;object-fit:cover}
 .site-root .sb-empty-hint{pointer-events:none;display:flex;align-items:center;justify-content:center;width:100%;min-height:64px;padding:12px;border:1px dashed color-mix(in srgb, var(--color-mutedText) 45%, transparent);border-radius:10px;color:var(--color-mutedText);font:500 12px/1.4 var(--font-body);opacity:.72}
@@ -415,6 +416,7 @@ export function compileDocumentCss(doc: SiteDocument): string {
             'flex-direction:column',
             'align-items:stretch',
             'overflow:visible',
+            'overflow-x:clip',
             ...spacingDecls(style),
           ]),
         );
@@ -461,7 +463,7 @@ export function compileDocumentCss(doc: SiteDocument): string {
         // default mobile behavior until per-breakpoint grid column overrides are authored.
         if (node.type === 'grid') {
           const columns = Math.round(clampNum(node.style?.columns, 1, 6, 2)!);
-          if (columns > 1) mobileGridRules.push(rule(selector, ['grid-template-columns:1fr']));
+          if (columns > 1) mobileGridRules.push(rule(selector, ['grid-template-columns:minmax(0,1fr)']));
         }
       }
     }

@@ -41,7 +41,9 @@ export default function TopBar({
   onUndo,
   onRedo,
   themeActive,
+  themeCanRestore,
   onTheme,
+  onProfile,
   onExport,
   exporting,
   onReplay,
@@ -51,12 +53,20 @@ export default function TopBar({
   return (
     <header className="topbar">
       <div className="topbar-left">
-        <span className="brand-mark" aria-hidden="true">
-          <span />
-          <span />
-          <span />
-          <span />
-        </span>
+        <button
+          type="button"
+          className="brand-button"
+          title="Your websites · Profile"
+          aria-label="Your websites"
+          onClick={onProfile}
+        >
+          <span className="brand-mark" aria-hidden="true">
+            <span />
+            <span />
+            <span />
+            <span />
+          </span>
+        </button>
         <input
           className="site-name-input"
           type="text"
@@ -166,7 +176,7 @@ export default function TopBar({
           type="button"
           className={`topbar-button topbar-theme${themeActive ? ' is-active' : ''}`}
           aria-pressed={themeActive}
-          title="Edit site theme"
+          title={themeActive ? (themeCanRestore ? 'Back to the last selected element' : 'Edit site theme') : 'Edit site theme'}
           onClick={onTheme}
         >
           <Palette size={15} strokeWidth={1.8} aria-hidden="true" />
